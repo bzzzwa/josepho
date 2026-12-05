@@ -52,6 +52,7 @@ export class Player {
         this.vx = 0;
         this.vy = 0;
         this.facing = 1;
+        this.greyT = 0; // frames left grey after a Discolorer's ray (level 8)
         this.onGround = false;
         this.coyote = 0;
         this.buffer = 0;
@@ -335,6 +336,15 @@ export class Player {
             // sorted by an arch: a soft glow in that color, now and then fading out for a moment
             gfx.tint(`${name}~`, x - 1, y - 1, sortColor);
         }
+        if (this.flagWings && this.fluttering && this.flutterFuel > 0 && !this.onGround) {
+            // after the Tower: wings of light in the colors of Josepho's own flag
+            const flap = Math.floor(this.anim / 3) % 2;
+            const colors = [C.MOTE, C.WHITE, C.J_BODY, C.INK];
+            colors.forEach((c, i) => {
+                gfx.pixel(x - 2 - i, y + 3 + i - flap * i, c);
+                gfx.pixel(x + w + 1 + i, y + 3 + i - flap * i, c);
+            });
+        }
         gfx.draw(name, x, y);
     }
 }
@@ -604,7 +614,8 @@ export class Prism {
 
     /** Touching anywhere in its column counts, so it cannot be jumped over by accident. */
     hits(p) {
-        return !this.awake && p.px + p.w > this.cx - 5 && p.px < this.cx + 5;
+        // (and near its height - a jump over it counts - so in a tall level the floors under and over it do not)
+        return !this.awake && p.px + p.w > this.cx - 5 && p.px < this.cx + 5 && p.py < this.bottom && p.bottom > this.bottom - 56;
     }
 
     render(gfx, camX, camY, tick) {
@@ -629,7 +640,8 @@ export class GreatPrism {
     }
 
     hits(p) {
-        return !this.awake && p.px + p.w > this.cx - 6 && p.px < this.cx + 6;
+        // (and at its height: in a tall level the flag may stand right above the start)
+        return !this.awake && p.px + p.w > this.cx - 6 && p.px < this.cx + 6 && p.py < this.bottom && p.bottom > this.bottom - 32;
     }
 
     render(gfx, camX, camY, tick) {
@@ -661,7 +673,8 @@ export class Lantern {
 
     /** Passing its column lights it, even mid-jump. */
     hits(p) {
-        return p.px < this.x + 6 && p.px + p.w > this.x;
+        // (and near its height - a jump over it counts - so a lantern a floor up does not light from below)
+        return p.px < this.x + 6 && p.px + p.w > this.x && p.py < this.bottom && p.bottom > this.bottom - 56;
     }
 
     render(gfx, camX, camY) {
@@ -1693,5 +1706,475 @@ export class Fox {
         const run = this.vx ? Math.floor(this.t / 4) % 2 : 0;
         const name = (this.white ? 'fox' : 'foxBrown') + (run ? '1' : '0') + '<';
         gfx.draw(name, Math.round(this.x) - camX, this.bottom - 7 - camY);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------- level 8 on
+
+// how a Discolorer behaves: `charge` frames of breathing in, in three stages (see Discolorer), `fire` frames of ray
+const DISCOLOR = { rest: 150, charge: 60, fire: 18, range: 20 };
+
+/**
+ * A Discolorer (legend kind 'discolor'): a device of the Sorter's, set in a wall or a floor (its cell is solid).
+ * `dir` is where it fires - 1 right, -1 left, 'up' or 'down'; `size` how thick its ray is in tiles (1, or 2 for a
+ * shaft); `rest` frames between shots; `phase` frames into the rest at the start.
+ *
+ * Its ray is exactly the band it draws: from the device to the first solid tile, `size` tiles thick. Before each shot
+ * it breathes in for a second, louder and louder - its eye glows and it ticks; grey motes are drawn in, the ticking
+ * quickens and the band's edges show as dashes; then the eye flashes in a frame, the dashes darken and the tone
+ * rises - and the band fills with grey. For as long as it is there, paint in it goes grey (and loses its volume) and
+ * Josepho in it loses their color. A kicked box shuts it down for good.
+ */
+export class Discolorer {
+    alive = true;
+    active = true;
+    stompable = false;
+    harmless = true;
+    w = 8;
+    h = 8;
+
+    constructor(tx, ty, entry) {
+        this.tx = tx;
+        this.ty = ty;
+        this.x = tx * TILE;
+        this.y = ty * TILE;
+        this.dir = entry.dir ?? -1;
+        this.vertical = this.dir === 'up' || this.dir === 'down';
+        this.step = this.dir === 'up' || this.dir === -1 ? -1 : 1;
+        this.size = entry.size ?? 1;
+        this.rest = entry.rest ?? DISCOLOR.rest;
+        this.state = 'rest'; // rest | charge | fire | off
+        this.timer = entry.phase ?? 0;
+        this.path = [];
+    }
+
+    get px() {
+        return this.x;
+    }
+
+    get py() {
+        return this.y;
+    }
+
+    overlaps(p) {
+        return p.px < this.x + 8 && p.px + p.w > this.x && p.py < this.y + 8 && p.bottom > this.y;
+    }
+
+    /**
+     * The ray's cells: step by step away from the device, `size` cells thick (sideways: its own row and the ones
+     * below; up or down: its own column and the ones to the right), up to the first step where every cell is solid
+     * (and not paint), at most `range` steps.
+     */
+    trace(level) {
+        const cells = [];
+        for (let i = 1; i <= DISCOLOR.range; i++) {
+            const across = [...Array(this.size).keys()].map((k) =>
+                this.vertical ? [this.tx + k, this.ty + i * this.step] : [this.tx + i * this.step, this.ty + k],
+            );
+            const blocked = across.every(([x, y]) => {
+                const ch = level.tile(x, y);
+                return level.isSolidTile(ch) && level.legend[ch]?.kind !== 'paint';
+            });
+            if (blocked) {
+                break;
+            }
+            cells.push(...across);
+        }
+        return cells;
+    }
+
+    /** The ray's band in pixels: { x0, x1, y0, y1 }. */
+    rayBox() {
+        if (!this.path.length) {
+            return null;
+        }
+        const xs = this.path.map(([x]) => x);
+        const ys = this.path.map(([, y]) => y);
+        return {
+            x0: Math.min(...xs) * TILE,
+            x1: (Math.max(...xs) + 1) * TILE,
+            y0: Math.min(...ys) * TILE,
+            y1: (Math.max(...ys) + 1) * TILE,
+        };
+    }
+
+    /** Does the ray's band cover this box (pixels)? */
+    inRay(px0, px1, py0, py1) {
+        const r = this.rayBox();
+        return !!r && px1 > r.x0 && px0 < r.x1 && py1 > r.y0 && py0 < r.y1;
+    }
+
+    /** Which stage of breathing in it is at: 0 none, 1 glowing, 2 drawing in, 3 about to fire. */
+    get stage() {
+        if (this.state !== 'charge') {
+            return 0;
+        }
+        return this.timer < 20 ? 1 : this.timer < 44 ? 2 : 3;
+    }
+
+    update(game) {
+        if (this.state === 'off') {
+            return;
+        }
+        if (!this.path.length) {
+            this.path = this.trace(game.level);
+        }
+        this.timer++;
+        if (this.state === 'rest' && this.timer >= this.rest) {
+            this.state = 'charge';
+            this.timer = 0;
+        } else if (this.state === 'charge') {
+            // louder and faster as it breathes in
+            const every = [0, 15, 6, 3][this.stage];
+            if (this.timer % every === 0 && this.onScreen(game)) {
+                game.sound.play('text', { pitch: 0.5 + this.stage * 0.35 + this.timer / 120, volume: 0.3 + this.stage * 0.2 });
+            }
+            if (this.stage >= 2 && this.timer % 3 === 0) {
+                // grey motes drawn into its eye
+                const a = (this.timer * 1.7) % (Math.PI * 2);
+                game.fx.add({
+                    kind: 'px',
+                    x: this.x + 4 + Math.cos(a) * 12,
+                    y: this.y + 4 + Math.sin(a) * 12,
+                    vx: -Math.cos(a) * 0.8,
+                    vy: -Math.sin(a) * 0.8,
+                    life: 14,
+                    color: C.GREY_LT,
+                });
+            }
+            if (this.timer >= DISCOLOR.charge) {
+                this.state = 'fire';
+                this.timer = 0;
+                this.path = this.trace(game.level);
+                if (this.onScreen(game)) {
+                    game.sound.play('break', { pitch: 0.5 });
+                    game.sound.play('bump', { pitch: 0.3 });
+                    game.fx.kick(2);
+                }
+            }
+        } else if (this.state === 'fire') {
+            this.burn(game);
+            if (this.timer >= DISCOLOR.fire) {
+                this.state = 'rest';
+                this.timer = 0;
+            }
+        }
+    }
+
+    onScreen(game) {
+        return Math.abs(this.x - (game.camX + 96)) < 140 && Math.abs(this.y - (game.camY + 54)) < 100;
+    }
+
+    /** While the ray is there: paint in its band goes grey, and Josepho in it loses their color. */
+    burn(game) {
+        const level = game.level;
+        for (const [x, y] of this.path) {
+            if (level.legend[level.tile(x, y)]?.kind === 'paint') {
+                level.greyed.add(`${x},${y}`);
+            }
+        }
+        const p = game.player;
+        if (!p.dead && this.inRay(p.px, p.px + p.w, p.py, p.bottom)) {
+            game.loseColor();
+        }
+    }
+
+    switchOff(game) {
+        this.state = 'off';
+        game.fx.burst(this.x + 4, this.y + 4, 14, [C.GREY_LT, C.WHITE, C.INK], 1.8);
+        game.fx.kick(3);
+        game.sound.play('break');
+    }
+
+    render(gfx, camX, camY) {
+        const x = this.x - camX;
+        const y = this.y - camY;
+        const r = this.rayBox();
+        const stage = this.stage;
+        if (r) {
+            const bx = r.x0 - camX;
+            const by = r.y0 - camY;
+            const bw = r.x1 - r.x0;
+            const bh = r.y1 - r.y0;
+            if (this.state === 'fire') {
+                // the ray: a grey band with hard white edges - exactly where it reaches
+                for (let yy = 0; yy < bh; yy++) {
+                    gfx.ditherRow('dither50', bx, by + yy, bw, C.GREY_LT, yy + this.timer);
+                }
+                if (this.vertical) {
+                    gfx.rect(bx, by, 1, bh, C.WHITE);
+                    gfx.rect(bx + bw - 1, by, 1, bh, C.WHITE);
+                } else {
+                    gfx.rect(bx, by, bw, 1, C.WHITE);
+                    gfx.rect(bx, by + bh - 1, bw, 1, C.WHITE);
+                }
+            } else if (stage >= 2) {
+                // where the ray will be: the band's two edges, dashed - darker at the last moment
+                const color = stage === 3 ? C.INK : C.GREY;
+                const dash = Math.floor(this.timer / 2) % 4;
+                if (this.vertical) {
+                    for (let yy = dash; yy < bh; yy += 4) {
+                        gfx.rect(bx, by + yy, 1, 2, color);
+                        gfx.rect(bx + bw - 1, by + yy, 1, 2, color);
+                    }
+                } else {
+                    for (let xx = dash; xx < bw; xx += 4) {
+                        gfx.rect(bx + xx, by, 2, 1, color);
+                        gfx.rect(bx + xx, by + bh - 1, 2, 1, color);
+                    }
+                }
+            }
+        }
+        gfx.rect(x, y, 8, 8, C.INK);
+        gfx.rect(x + 1, y + 1, 6, 6, this.state === 'off' ? C.GREY_DK : C.GREY);
+        // its eye: dark at rest, glowing, flickering, then flashing white
+        let eye = C.GREY_DK;
+        if (this.state === 'off') {
+            eye = C.INK;
+        } else if (this.state === 'fire' || (stage === 3 && Math.floor(this.timer / 2) % 2 === 0)) {
+            eye = C.WHITE;
+        } else if (stage >= 1) {
+            eye = Math.floor(this.timer / (stage === 1 ? 8 : 4)) % 2 ? C.GREY_LT : C.WHITE;
+        }
+        const ex = this.vertical ? 3 : this.step > 0 ? 5 : 1;
+        const ey = this.vertical ? (this.step > 0 ? 5 : 1) : 3;
+        gfx.rect(x + ex, y + ey, 2, 2, eye);
+        if (stage === 3) {
+            gfx.frame(x - 1, y - 1, 10, 10, Math.floor(this.timer / 2) % 2 ? C.WHITE : C.GREY_LT);
+        }
+    }
+}
+
+/**
+ * A box (`p`): left behind by a stomped Skatulkar, or lying about. Touch a still box from the side and it is kicked:
+ * it slides, bounces off walls and sweeps creatures away - and Josepho too: a sliding box hurts whoever it runs into
+ * (except for a moment right after the kick). Stomp a sliding box to stop it. A Discolorer it hits falls silent for
+ * good, and the box breaks.
+ */
+export class Box {
+    alive = true;
+    active = true;
+    stompable = true;
+    harmless = true;
+    w = 8;
+    h = 7;
+    state = 'still'; // still | slide
+
+    constructor(px, py) {
+        this.x = px * SUB;
+        this.y = py * SUB;
+        this.vx = 0;
+        this.vy = 0;
+        this.kickT = 0;
+    }
+
+    get px() {
+        return Math.floor(this.x / SUB);
+    }
+
+    get py() {
+        return Math.floor(this.y / SUB);
+    }
+
+    overlaps(p) {
+        return p.px < this.px + this.w && p.px + p.w > this.px && p.py < this.py + this.h && p.bottom > this.py;
+    }
+
+    /** Josepho touches it: from above a sliding box stops; from the side (or on top of a still one) it is kicked. */
+    touch(game, p, fromAbove) {
+        if (this.kickT > 0) {
+            return;
+        }
+        if (fromAbove && this.state === 'slide') {
+            this.state = 'still';
+            this.vx = 0;
+            p.vy = -40;
+        } else if (this.state === 'slide') {
+            // it runs into Josepho
+            if (!p.invuln) {
+                p.hurt(game);
+            }
+            return;
+        } else if (this.state === 'still') {
+            this.state = 'slide';
+            this.vx = (p.cx < this.px + 4 ? 1 : -1) * 48;
+            game.sound.play('stomp', { pitch: 1.4 });
+            if (fromAbove) {
+                p.vy = -40;
+            }
+        }
+        this.kickT = 12;
+    }
+
+    update(game) {
+        if (this.kickT > 0) {
+            this.kickT--;
+        }
+        this.vy = Math.min(this.vy + 5, 48);
+        const res = moveBody(game.level, this);
+        if (res.landed) {
+            this.vy = 0;
+        }
+        if (this.state !== 'slide') {
+            return;
+        }
+        if (res.hitX) {
+            this.vx = -this.vx;
+            game.sound.play('bump', { pitch: 1.2 });
+        }
+        for (const e of game.enemies) {
+            if (e === this || !e.alive) {
+                continue;
+            }
+            const hit = e.px < this.px + this.w + 1 && e.px + (e.w ?? 8) > this.px - 1 && e.py < this.py + this.h && e.py + (e.h ?? 8) > this.py;
+            if (!hit) {
+                continue;
+            }
+            if (e instanceof Discolorer && e.state !== 'off') {
+                e.switchOff(game);
+                // the box breaks on it (it does not fly back at Josepho)
+                this.alive = false;
+                game.fx.burst(this.px + 4, this.py + 3, 10, [C.WOOD, C.WOOD_DK, C.INK], 1.6);
+                return;
+            } else if (e.state === 'walk' && e !== this) {
+                // swept away
+                if (typeof e.free === 'function' && game.def.freeGreylings) {
+                    e.free();
+                } else {
+                    e.state = 'squash';
+                    e.timer = 0;
+                }
+            }
+        }
+        if (this.py > game.level.ph + 16) {
+            this.alive = false;
+        }
+    }
+
+    render(gfx, camX, camY) {
+        const x = this.px - camX;
+        const y = this.py - camY;
+        gfx.rect(x, y, 8, 7, C.INK);
+        gfx.rect(x + 1, y + 1, 6, 5, C.WOOD);
+        gfx.rect(x + 1, y + 3, 6, 1, C.WOOD_DK);
+    }
+}
+
+/**
+ * A Skatulkar (`J`): one of the Sorter's clerks, walking about with a box on its head. A stomp knocks the box off -
+ * the box stays (to kick) and the clerk runs off, harmless. From the side it hurts.
+ */
+export class Skatulkar extends Walker {
+    constructor(tx, ty) {
+        super(tx, ty, 8, 14, 5);
+    }
+
+    get harmless() {
+        return this.state !== 'walk';
+    }
+
+    touch(game, p, fromAbove) {
+        if (this.state !== 'walk') {
+            return;
+        }
+        if (fromAbove) {
+            this.state = 'flee';
+            this.vx = (this.px > p.px ? 1 : -1) * 30;
+            p.vy = -PHYS.stompBounce;
+            game.enemies.push(new Box(this.px, this.py));
+            game.sound.play('stomp');
+        } else if (!p.invuln) {
+            p.hurt(game);
+        }
+    }
+
+    update(game) {
+        if (this.state === 'flee') {
+            this.anim++;
+            this.vy = Math.min(this.vy + 5, 48);
+            const res = moveBody(game.level, this);
+            if (res.landed) {
+                this.vy = 0;
+            }
+            if (res.hitX) {
+                this.vy = -50;
+            }
+            if (this.px < game.camX - 60 || this.px > game.camX + 260) {
+                this.alive = false;
+            }
+            return;
+        }
+        super.update(game);
+    }
+
+    render(gfx, camX, camY) {
+        const x = this.px - camX;
+        const y = this.py - camY;
+        const step = Math.floor(this.anim / 8) % 2;
+        const top = this.state === 'flee' ? y + 7 : y;
+        if (this.state !== 'flee') {
+            // the box on its head
+            gfx.rect(x, y, 8, 7, C.INK);
+            gfx.rect(x + 1, y + 1, 6, 5, C.WOOD);
+            gfx.rect(x + 1, y + 3, 6, 1, C.WOOD_DK);
+        }
+        // a grey clerk: head, body, legs
+        gfx.rect(x + 1, top + 7, 6, 4, C.GREY);
+        gfx.rect(x + 2, top + 8, 1, 1, C.INK);
+        gfx.rect(x + 5, top + 8, 1, 1, C.INK);
+        gfx.rect(x + 1 + step, y + 11, 2, 3, C.GREY_DK);
+        gfx.rect(x + 5 - step, y + 11, 2, 3, C.GREY_DK);
+    }
+}
+
+/**
+ * The mirror at the top of the Tower (`Z`): 16 x 24. It shows Josepho the way the Sorter sees them - split in two, a
+ * black half and a white half with a crack between, always, so it can be seen from afar. In the scene at the end of
+ * the Tower (`join` going from 0 to 1) the crack glows and the halves slide together; then (`whole`) the reflection is
+ * Josepho in their own colors, framed by the stripes of their flag.
+ */
+export class Mirror {
+    constructor(tx, ty) {
+        this.x = tx * TILE - 4;
+        this.cx = tx * TILE + 4;
+        this.bottom = (ty + 1) * TILE;
+        this.join = 0;
+        this.whole = false;
+    }
+
+    /** flag: the palette slots of the flag's stripes, for the frame once the reflection is whole. */
+    render(gfx, camX, camY, player, tick, flag = []) {
+        const x = this.x - camX;
+        const y = this.bottom - 24 - camY;
+        if (this.whole && flag.length) {
+            // a frame in the stripes of the flag, turning slowly
+            flag.forEach((c, i) => {
+                const k = (i + Math.floor(tick / 12)) % flag.length;
+                gfx.frame(x - 2 - k, y - 2 - k, 20 + 2 * k, 28 + 2 * k, c);
+            });
+        }
+        // a dark glass, so both halves - the black one and the white one - show on it
+        gfx.rect(x - 1, y - 1, 18, 26, C.INK);
+        gfx.rect(x, y, 16, 24, C.GREY);
+        gfx.ditherRow('dither25', x, y + 2, 16, C.GREY_LT, 0);
+        gfx.ditherRow('dither25', x, y + 4, 16, C.GREY_LT, 1);
+        const rx = x + 4;
+        const ry = y + 24 - 12;
+        if (this.whole) {
+            gfx.draw('j.idle0', rx, ry);
+            if (Math.floor(tick / 10) % 2) {
+                gfx.tint('j.idle0~', rx - 1, ry - 1, C.MOTE);
+            }
+            return;
+        }
+        // Josepho's silhouette in two halves - black on the left, white on the right - apart, with a crack down the
+        // glass between them; the gap closes as they join
+        const gap = Math.round((1 - this.join) * 3);
+        const sx = x + 4;
+        const sy = y + 24 - 11;
+        gfx.drawPart('mirrorSilhouette', 0, 0, 4, 10, sx - gap, sy, C.INK - 1);
+        gfx.drawPart('mirrorSilhouette', 5, 0, 4, 10, sx + 5 + gap, sy, C.WHITE - 1);
+        const crack = this.join > 0 && Math.floor(tick / 3) % 2 ? C.WHITE : C.GREY_DK;
+        gfx.rect(x + 8, y + 1, 1, 22, crack);
     }
 }

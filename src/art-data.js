@@ -868,6 +868,19 @@ export const SPRITES = {
 export const MASKS = {
     // almost solid: 7 of every 8 pixels (the dark of level 5 - only faint outlines show through)
     dither88: ditherRows(['.#######', '#####.##', '##.#####', '######.#']),
+    // Josepho's silhouette, 9 x 10: the reflection in the Tower's mirror, drawn in two halves (see Mirror)
+    mirrorSilhouette: [
+        '.#.....#.',
+        '..#...#..',
+        '.#######.',
+        '#########',
+        '#########',
+        '#########',
+        '#########',
+        '#########',
+        '.#######.',
+        '.##...##.',
+    ],
     // a solid 32 x 32 block: gfx.rect and gfx.pixel draw with it (see gfx.js)
     solid: Array.from({ length: 32 }, () => '#'.repeat(32)),
     arrowLeft,

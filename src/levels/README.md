@@ -25,7 +25,8 @@ One file per level: `level1.js`, `level2.js`, ... Each exports one object. `inde
 | `legend` | no | The level's own color-gated tiles: `{ char: { gate, kind, look } }`. |
 | `startOn` | no | Color groups already on when the level starts, e.g. `['sky', 'earth']`. |
 | `switches` | if the map has `P` | The two color groups a tide switch flips between, e.g. `['shallow', 'deep']`. |
-| `talks` | no | Conversations: `[{ at: column, lines: [[speaker, text], ...] }]`, shown when Josepho first reaches `at`. |
+| `talks` | no | Conversations: `[{ at: column, lines: [[speaker, text], ...] }]`, shown when Josepho first reaches `at`. With `row`, only once Josepho is at that row or higher (a tall level); with `dir: -1`, when reached going left (at that column or further left). `then: 'mirror'`: once it is read, the mirror scene ends the level (the Tower). |
+| `climb` | no | `true`: a level that goes up as well as across. The test bot then finds its way to the flag (left, right and up), and the checks make sure the flag can be reached from the start at all. |
 | `freeGreylings` | no | `true` (level 5 on): a stomp frees a greyling instead of squashing it - it gets its colors back and leaves a mote. In a dark level it flies along with Josepho and lights the way ahead (up to three; they stay after Josepho dies and fly home at the flag); otherwise it runs off home. A freed greyling never comes back grey. |
 | `freeTalk` | no | Lines `[[speaker, text], ...]` shown when the first greyling of the level is freed. |
 | `pulse` | if the map has pulse ledges | The aurora's rhythm: `{ period: frames, order: [colors] }` - each color's turn lasts `period` frames. |
@@ -83,6 +84,9 @@ gated tiles can be walked through). The built-in groups are `sky`, `earth`, `gre
 | `>` `<` | slow sorting belt (carries right / left) | | `x` | stamp: hangs under the ceiling, shakes, drops on whoever steps under it |
 | `}` `{` | fast sorting belt | | `c` | clerk behind a counter (decoration) |
 | `I` | ice (solid, slippery) | | `i` | icicle: hangs under an overhang, quivers, drips, falls; grows back |
+| | | | `J` | Skatulkar: a clerk with a box on its head; a stomp knocks the box off (the clerk runs away) |
+| | | | `p` | box: touch it from the side to kick it; it slides, bounces off walls and sweeps creatures away - and hurts Josepho if it runs into them (stomp it to stop it); a Discolorer it hits falls silent, and the box breaks |
+| | | | `Z` | the mirror at the top of the Tower |
 | `E` | a fence of the Sorter's (solid until a greyling freed nearby takes it apart) | | `a` | arctic fox: white on ice, brown on the tundra; runs off |
 
 ### The level's own gated tiles
@@ -98,7 +102,7 @@ legend: {
 
 - `gate` - the color group (a stripe id or a built-in group).
 - `kind` - `'solid'` (default), `'oneway'`, `'water'`, `'timer'`, `'arch'`, `'flyer'`, `'aura'`, `'beam'`, `'lamp'`,
-  `'pulse'`, `'arc'` or `'pole'`. Water whose color is on can be swum in; grey
+  `'pulse'`, `'arc'`, `'pole'`, `'paint'` or `'discolor'`. Water whose color is on can be swum in; grey
   water has no volume at all, so Josepho drops through it to whatever is below (build a floor under it). A
   `'timer'` is a leaf block (see below) and also needs `seconds`. An `'arch'` is not a tile but an arch to walk
   through (see below); it has no `gate`. A `'flyer'` is not a tile either but a flutterer (see below).
@@ -186,6 +190,41 @@ Rules the level 7 build taught:
   not on a step - and the stretch each turn has to be crossed in must be short enough to walk in one turn.
 - Wind never pushes Josepho off a ledge of the rhythm into the dark: over such ledges let it blow against them.
 - A ledge inside a pit gets the pit's back wall drawn behind it (automatically, when the tile below is `,`).
+
+### Discolorers and paint (level 8)
+
+A paint tile (`kind: 'paint'`, `look: 'block'` or `'ledge'`, `gate` = its color) is solid in its color - once that color
+is back in the world (black and white paint in the Tower carry nothing until their prism; until then they show as
+ghosts). Grey, it has no volume - it is drawn grey and see-through, with a dashed edge. With `grey: true` it starts
+grey. Josepho gives the
+color back to whatever paint is inside the ring of dots around their feet (3 tiles).
+
+A Discolorer (`kind: 'discolor'`) is set in a wall or a floor - its cell is solid, Josepho can walk over it. `dir` is
+where it fires: 1 right, -1 left, `'up'` or `'down'`; `size` how thick its band is in tiles (1, or 2 for a shaft);
+`rest` frames between shots; `phase` frames into the rest at the start. Before each shot it breathes in for a
+second, louder and louder: its eye glows and it ticks; grey motes are drawn in, the ticking quickens and the edges
+of its band show as dashes; then its eye flashes in a frame, the dashes darken and the tone rises - and the band
+fills with grey, from the device to the first solid tile. The band is exactly what it hits, for as long as it is
+there: paint in it goes grey, and Josepho in it loses their color for two and a half seconds - the ring goes grey and
+breaks, and closes again dot by dot as the color comes back. Without color Josepho cannot give it to paint: grey
+paint near them fizzles with small crosses. A box kicked into a Discolorer shuts it down for good (also after
+Josepho dies).
+
+A band along a floor, in the row of a bridge, runs under Josepho's feet: it greys the bridge but never touches them,
+and the paint right under them gets its color back at once. A band one row higher - at body height - catches them.
+
+Rules the level 8 build taught:
+
+- Teach one thing per floor, and start without the danger: grey paint first, then a band that only greys paint,
+  then the first band at Josepho over solid floor, and only then bands where a grey Josepho can fall.
+- A tall level: make it one screen wide (24 tiles) and climb it in a zigzag - floors with a hole on one side, left
+  and right in turns, with ledges in the hole up to the next floor; falling through drops one floor. Mark it `climb`.
+- Signs take their texts in the order they are met: left to right (by column), and in a `climb` level bottom to top.
+- Prisms and lanterns count only at their own height, so a floor may run right under or over one.
+- Make the second half harder than the first: in the Tower, a band as wide as the shaft (wait beside it, then climb
+  quickly) and bands across the climbs (time the jumps).
+- Leave two rows clear under anything hanging over a walkway: Josepho is that tall.
+- Never put a walking creature where Josepho lands after a bridge of paint - landing and dodging at once is too much.
 
 ### Stamps and belts
 

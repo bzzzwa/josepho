@@ -29,8 +29,10 @@ import { bootstrap, BT, Color32, Vector2i } from 'blit386';
 import {
     Arch,
     Bell,
+    Box,
     Companion,
     Decor,
+    Discolorer,
     Driftwood,
     Firefly,
     Fish,
@@ -41,6 +43,7 @@ import {
     Icicle,
     Lamp,
     Lantern,
+    Mirror,
     Mote,
     Pole,
     Petal,
@@ -51,6 +54,7 @@ import {
     Shade,
     Sign,
     Skatulka,
+    Skatulkar,
     Stamp,
     Thornback,
 } from './actors.js';
@@ -86,6 +90,9 @@ const TIDE_SPEED = 0.15; // a tide switch recolors almost at once
 const TIMER_WARN = 90; // the last frames of a timer color: its tiles blink and a clock ticks
 // light for aura tiles and against the dark (radius in pixels)
 const LIGHT = { josepho: 32, lantern: 30, greyling: 20, companion: 24, soft: 8 };
+// level 8: how far Josepho gives color back to grey paint (pixels from their feet), and for how long a ray takes it
+const COLOR_REACH = 24;
+const NO_COLOR = 150;
 // at most this many freed greylings fly along with Josepho in a dark level
 const MAX_COMPANIONS = 3;
 // how far below the top of the screen the camera keeps Josepho: more room above in taller levels, for
@@ -94,7 +101,7 @@ const CAMERA_ABOVE = 50;
 const CAMERA_ABOVE_TALL = 64;
 
 // Keep in step with "version" in package.json and CHANGELOG.md.
-export const VERSION = '0.8.1';
+export const VERSION = '0.9.0';
 
 const STORY = [
     'KDYSI ZÁŘIL SVĚT LUMEN VŠEMI BARVAMI.',
@@ -231,6 +238,13 @@ export class Game {
         this.arches = [];
         this.lamps = []; // office lamps (level 6)
         this.poles = []; // compass stones (level 7)
+        this.mirror = null; // the mirror at the top of the Tower (level 8)
+        this.scene = null; // the mirror scene at the end of the Tower: { t }
+        this.fizzles = []; // grey paint that could not take color from a grey Josepho: small crosses, fading
+        this.hinted = new Set(); // one-time hints shown in this level
+        // a level with paint (level 8): Josepho's color reaches around them, and the reach is drawn
+        this.paintLevel = Object.values(def.legend ?? {}).some((e) => e.kind === 'paint');
+        this.offDiscolorers = new Set(); // Discolorers a kicked box shut down ("x,y"): they stay off
         this.foxes = [];
         this.pulseT = 0; // the aurora's rhythm (level 7)
         this.windT = 0;
@@ -258,7 +272,12 @@ export class Game {
         this.shades = [];
         this.takenShades = new Set();
         this.greatPrism = null;
-        let signIndex = 0;
+        // signs take their texts in the order they are met: left to right - in a level that goes up, bottom to top
+        const signSpawns = this.level.spawns.filter((s) => s.ch === 's');
+        if (def.climb) {
+            signSpawns.sort((a, b) => b.ty - a.ty || a.tx - b.tx);
+        }
+        const signOrder = new Map(signSpawns.map((s, i) => [s, i]));
         let start = { tx: 3, ty: 10 };
         for (const s of this.level.spawns) {
             switch (s.ch) {
@@ -282,11 +301,14 @@ export class Game {
                 case 'F':
                     this.greatPrism = new GreatPrism(s.tx, s.ty);
                     break;
+                case 'Z':
+                    this.mirror = new Mirror(s.tx, s.ty);
+                    break;
                 case 'l':
                     this.lanterns.push(new Lantern(s.tx, s.ty));
                     break;
                 case 's':
-                    this.signs.push(new Sign(s.tx, s.ty, signIndex++));
+                    this.signs.push(new Sign(s.tx, s.ty, signOrder.get(s)));
                     break;
                 case 'b':
                     this.bells.push(new Bell(s.tx, s.ty));
@@ -323,6 +345,8 @@ export class Game {
         this.startTile = start;
         this.checkpoint = start;
         this.player = new Player(start.tx * TILE + 1, (start.ty + 1) * TILE - 10);
+        // after the Tower: wings of light in the colors of Josepho's flag
+        this.player.flagWings = !!this.save.done?.[8];
         this.spawnEnemies();
         this.popMotes = [];
         this.petals = [];
@@ -365,6 +389,16 @@ export class Game {
                 this.enemies.push(new Stamp(s.tx, s.ty));
             } else if (s.ch === 'i') {
                 this.enemies.push(new Icicle(s.tx, s.ty));
+            } else if (this.def.legend?.[s.ch]?.kind === 'discolor') {
+                const d = new Discolorer(s.tx, s.ty, this.def.legend[s.ch]);
+                if (this.offDiscolorers.has(`${s.tx},${s.ty}`)) {
+                    d.state = 'off';
+                }
+                this.enemies.push(d);
+            } else if (s.ch === 'J') {
+                this.enemies.push(new Skatulkar(s.tx, s.ty));
+            } else if (s.ch === 'p') {
+                this.enemies.push(new Box(s.tx * TILE, (s.ty + 1) * TILE - 7));
             } else if (this.def.legend?.[s.ch]?.kind === 'flyer') {
                 this.enemies.push(new Flyer(s.tx, s.ty, this.def.legend[s.ch], this.level.stripeIndex));
             }
@@ -383,7 +417,8 @@ export class Game {
             right: k('ArrowRight', 'KeyD') || b(BT.BTN_RIGHT) || t.right,
             down: k('ArrowDown', 'KeyS') || b(BT.BTN_DOWN),
             jump: k('Space', 'KeyZ', 'KeyK', 'ArrowUp', 'KeyW') || b(BT.BTN_A) || b(BT.BTN_UP) || t.jump,
-            run: k('ShiftLeft', 'ShiftRight', 'KeyX', 'KeyJ', 'ControlLeft', 'ControlRight') || b(BT.BTN_B) || b(BT.BTN_X) || t.run,
+            // (not Ctrl: Ctrl+W - W being a jump key - closes the browser tab, and no page can stop that)
+            run: k('ShiftLeft', 'ShiftRight', 'KeyX', 'KeyJ') || b(BT.BTN_B) || b(BT.BTN_X) || t.run,
             start: k('Enter', 'Escape', 'KeyP') || b(BT.BTN_START),
         };
         // menu input: its own keys, because Up is also a jump key during play
@@ -842,10 +877,16 @@ export class Game {
         }
         this.level.beams = this.lamps.map((l) => l.beam);
         this.updateNorth();
+        this.updatePaint();
         this.background.herdRun = this.fencesOpened;
         if (this.talk) {
             // a conversation holds the game still until it is read
             this.updateTalk(inp);
+            return;
+        }
+        if (this.scene) {
+            // the mirror scene holds the game still too
+            this.updateMirrorScene();
             return;
         }
 
@@ -897,6 +938,13 @@ export class Game {
         const p = this.player;
         for (const e of this.enemies) {
             e.update(this);
+            if (e.touch) {
+                // things that handle being touched themselves (boxes, Skatulkari) - harmless or not
+                if (e.active && !p.dead && e.overlaps(p)) {
+                    e.touch(this, p, p.vy > 0 && p.prevBottom <= e.py + 3);
+                }
+                continue;
+            }
             // fish and boxes tell whether they can hurt right now; walkers are dangerous while walking
             const dangerous = 'harmless' in e ? !e.harmless : e.state === 'walk';
             if (!e.active || !dangerous) {
@@ -1381,6 +1429,158 @@ export class Game {
         this.banner = { text: 'PLOT JE PRYČ', t: 0 };
     }
 
+    /**
+     * Level 8: Josepho gives color back to grey paint tiles close around them - unless a Discolorer's ray has
+     * just turned Josepho grey too. And a Discolorer a box shut down stays off.
+     */
+    updatePaint() {
+        const p = this.player;
+        const level = this.level;
+        if (p.greyT > 0) {
+            p.greyT--;
+            // the color drips off Josepho
+            if (this.tick % 8 === 0) {
+                this.fx.add({ kind: 'px', x: p.px + 1 + (this.tick % 5), y: p.bottom - 3, vx: 0, vy: 0.6, life: 18, color: C.GREY });
+            }
+            if (p.greyT === 0) {
+                // the color comes back
+                this.fx.burst(p.cx, p.py + 4, 18, [C.SPEC0, C.SPEC0 + 1, C.SPEC0 + 2, C.SPEC0 + 3, C.SPEC0 + 4, C.SPEC0 + 5], 1.4);
+                this.sound.arpeggio([67, 71, 74, 79], 4, 'bell', 0.7);
+            }
+            // grey paint close by cannot take color from a grey Josepho: it fizzles
+            if (this.tick % 10 === 0) {
+                let fizzled = false;
+                for (const key of level.greyed) {
+                    const [tx, ty] = key.split(',').map(Number);
+                    if (Math.hypot(tx * TILE + 4 - p.cx, ty * TILE + 4 - (p.bottom - 2)) <= COLOR_REACH) {
+                        this.fx.add({ kind: 'px', x: tx * TILE + 2, y: ty * TILE + 2, vx: -0.3, vy: -0.5, life: 16, color: C.GREY_LT });
+                        this.fx.add({ kind: 'px', x: tx * TILE + 6, y: ty * TILE + 2, vx: 0.3, vy: -0.5, life: 16, color: C.GREY_LT });
+                        this.fizzles.push({ x: tx * TILE + 4, y: ty * TILE + 3, t: 12 });
+                        fizzled = true;
+                    }
+                }
+                if (fizzled) {
+                    this.sound.play('bump', { pitch: 2, volume: 0.4 });
+                    // (not over the first hint about the ray: one thing at a time)
+                    if (!this.hinted.has('nocolor') && !this.banner) {
+                        this.hinted.add('nocolor');
+                        this.banner = { text: 'BEZ BARVY ŘÍMSU NEOBARVÍŠ', t: 0 };
+                    }
+                }
+            }
+        }
+        if (level.greyed.size && !(p.greyT > 0) && !p.dead) {
+            // (within 3 tiles of Josepho's feet: enough to color a stone across a gap before jumping to it)
+            const fx = p.cx;
+            const fy = p.bottom - 2;
+            for (let ty = Math.floor(fy / TILE) - 3; ty <= Math.floor(fy / TILE) + 3; ty++) {
+                for (let tx = Math.floor(fx / TILE) - 3; tx <= Math.floor(fx / TILE) + 3; tx++) {
+                    const key = `${tx},${ty}`;
+                    if (level.greyed.has(key) && Math.hypot(tx * TILE + 4 - fx, ty * TILE + 4 - fy) <= COLOR_REACH) {
+                        level.greyed.delete(key);
+                        this.fx.burst(tx * TILE + 4, ty * TILE + 3, 3, [C.SPEC0, C.SPEC0 + 2, C.SPEC0 + 4], 0.6);
+                    }
+                }
+            }
+        }
+        for (const e of this.enemies) {
+            if (e instanceof Discolorer && e.state === 'off') {
+                this.offDiscolorers.add(`${e.tx},${e.ty}`);
+            }
+        }
+    }
+
+    /**
+     * The end of the Tower: Josepho faces the mirror; its crack glows and hums, the black half and the white half
+     * slide together, and the reflection is whole - in Josepho's colors, framed by their flag. Then the level ends.
+     */
+    updateMirrorScene() {
+        const sc = this.scene;
+        const m = this.mirror;
+        const p = this.player;
+        sc.t++;
+        p.vx = 0;
+        p.facing = m.cx < p.cx ? -1 : 1;
+        if (sc.t === 1) {
+            this.sound.play('text', { pitch: 0.6, volume: 0.6 });
+        }
+        if (sc.t > 30 && sc.t < 100) {
+            m.join = Math.min(1, (sc.t - 30) / 60);
+            if (sc.t % 8 === 0) {
+                this.sound.play('text', { pitch: 0.8 + m.join, volume: 0.5 });
+                this.fx.add({ kind: 'px', x: m.cx, y: m.bottom - 4 - (sc.t % 20), vx: 0, vy: -0.4, life: 20, color: C.WHITE });
+            }
+        }
+        if (sc.t === 100) {
+            m.whole = true;
+            p.flagWings = true;
+            p.happy = true;
+            this.fx.sparks(m.cx, m.bottom - 12, 40, 2);
+            this.fx.kick(3);
+            this.sound.arpeggio([62, 66, 69, 74, 78], 5, 'bell', 1);
+            this.banner = { text: 'ODRAZ JE ZASE CELÝ', t: 0 };
+        }
+        if (sc.t >= 190) {
+            this.scene = null;
+            this.startFinale();
+        }
+    }
+
+    /** A Discolorer's ray caught Josepho: their color is gone for a while (the first time, the game says so). */
+    loseColor() {
+        const p = this.player;
+        const fresh = !(p.greyT > 0);
+        p.greyT = NO_COLOR;
+        if (!fresh) {
+            return; // still in the ray: the time starts over, nothing more
+        }
+        this.fx.burst(p.cx, p.py + 4, 12, [C.GREY, C.GREY_LT, C.GREY_DK], 1.2);
+        this.sound.play('bump', { pitch: 0.5 });
+        if (!this.hinted.has('ray')) {
+            this.hinted.add('ray');
+            this.banner = { text: 'PAPRSEK TI VZAL BARVU', t: 0 };
+        }
+    }
+
+    /**
+     * In a level with paint: the reach of Josepho's color, drawn as a ring of dots around their feet - whatever paint
+     * is inside it gets its color back. When a ray takes Josepho's color the ring goes grey and breaks; it closes again,
+     * dot by dot, as the color comes back (so it shows the time left), and lights up when it is whole.
+     */
+    renderColorReach(cx, cy) {
+        const p = this.player;
+        if (!this.paintLevel || p.dead) {
+            return;
+        }
+        const ox = p.cx - cx;
+        const oy = p.bottom - 2 - cy;
+        const dots = 28;
+        const grey = p.greyT > 0;
+        // without color: only the part of the ring that has come back so far
+        const shown = grey ? Math.floor(dots * (1 - p.greyT / NO_COLOR)) : dots;
+        const turn = this.tick * 0.01;
+        for (let i = 0; i < shown; i++) {
+            const a = turn + (i / dots) * Math.PI * 2 - Math.PI / 2;
+            const x = Math.round(ox + Math.cos(a) * COLOR_REACH);
+            const y = Math.round(oy + Math.sin(a) * COLOR_REACH);
+            const color = grey ? C.GREY : (i + Math.floor(this.tick / 4)) % 7 === 0 ? C.WHITE : C.MOTE;
+            gfx.pixel(x, y, color);
+        }
+    }
+
+    /** The crosses of grey paint that fizzled because Josepho had no color to give it. */
+    renderNoColor(cx, cy) {
+        for (const f of this.fizzles) {
+            const x = f.x - cx;
+            const y = f.y - cy;
+            gfx.pixel(x - 1, y - 1, C.GREY_LT);
+            gfx.pixel(x + 1, y + 1, C.GREY_LT);
+            gfx.pixel(x + 1, y - 1, C.GREY_LT);
+            gfx.pixel(x - 1, y + 1, C.GREY_LT);
+            gfx.pixel(x, y, C.WHITE);
+        }
+    }
+
     /** A sorting belt carries Josepho along while they stand on it. */
     rideBelt(p) {
         if (!p.onGround || p.dead) {
@@ -1440,9 +1640,13 @@ export class Game {
     /** A conversation starts when Josepho first reaches its column. */
     startTalks(p) {
         for (const t of this.talks) {
-            if (!t.done && p.cx >= t.at * TILE) {
+            // (with `row`, only up there: in a tall level a column is not enough)
+            // (`dir: -1`: when reached going left, at that column or further)
+            const reached = t.dir === -1 ? p.cx <= t.at * TILE + 4 : p.cx >= t.at * TILE;
+            if (!t.done && reached && (t.row === undefined || p.bottom <= (t.row + 1) * TILE)) {
                 t.done = true;
-                this.talk = { lines: t.lines, line: 0, typed: 0 };
+                // (`then`: what happens once it is read - 'mirror': the scene at the end of the Tower)
+                this.talk = { lines: t.lines, line: 0, typed: 0, then: t.then };
                 p.vx = 0;
                 return;
             }
@@ -1465,7 +1669,11 @@ export class Game {
                 t.line++;
                 t.typed = 0;
             } else {
+                const then = this.talk.then;
                 this.talk = null;
+                if (then === 'mirror' && this.mirror) {
+                    this.scene = { t: 0 };
+                }
             }
         }
     }
@@ -1652,6 +1860,11 @@ export class Game {
     }
 
     startFinale() {
+        if (this.mirror) {
+            // the Tower: the reflection comes together, and Josepho's wings take the colors of their flag
+            this.mirror.whole = true;
+            this.player.flagWings = true;
+        }
         this.greatPrism.awake = true;
         this.player.happy = true;
         this.player.vx = 0;
@@ -1907,7 +2120,7 @@ export class Game {
         const shake = this.fx.shake > 0 ? Math.round((Math.random() - 0.5) * this.fx.shake * 2) : 0;
         const cx = Math.round(this.camX) + shake;
         const cy = Math.round(this.camY);
-        this.background.render(gfx, cx, this.chroma.dawn, this.tick);
+        this.background.render(gfx, cx, this.chroma.dawn, this.tick, cy);
 
         const bloom = this.level.gates.bloom;
         for (const d of this.decor) {
@@ -1944,6 +2157,10 @@ export class Game {
         });
         for (const pole of this.poles) {
             pole.render(gfx, cx, cy);
+        }
+        if (this.mirror) {
+            const flag = (this.def.spectrum ?? []).map((_, k) => STRIPE0 + k * STRIPE_SHADES + 1);
+            this.mirror.render(gfx, cx, cy, this.player, this.tick, flag);
         }
         for (const f of this.foxes) {
             f.render(gfx, cx, cy);
@@ -1987,6 +2204,7 @@ export class Game {
                     e.render(gfx, cx, cy);
                 }
             }
+            this.renderColorReach(cx, cy);
             const sortColor = this.sortedAs ? HINT0 + (this.level.stripeIndex[this.sortedAs] ?? 0) * HINT_SHADES : null;
             this.player.render(gfx, cx, cy, this.tick, sortColor);
             for (const c of this.companions) {
@@ -1995,6 +2213,8 @@ export class Game {
             for (const f of this.fireflies) {
                 f.render(gfx, cx, cy);
             }
+            this.renderNoColor(cx, cy);
+            this.fizzles = this.fizzles.filter((f) => --f.t > 0);
         }
 
         BT.cameraSet(new Vector2i(cx, cy));

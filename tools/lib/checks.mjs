@@ -1,7 +1,8 @@
 // checks.mjs - static checks of a level definition, and a simple jump-reach check of its map.
 
 import { glyphName, wrapText } from '../../src/font.js';
-import { BUILTIN_LEGEND, ENTITY_CHARS, TILE_CHARS } from '../../src/world.js';
+import { BUILTIN_LEGEND, ENTITY_CHARS, Level, TILE_CHARS } from '../../src/world.js';
+import { standGraph } from './bot.mjs';
 
 const BUILTIN_GROUPS = ['sky', 'earth', 'green', 'bloom', 'spirit'];
 const SIGN_TEXT_WIDTH = 192 - 20;
@@ -55,6 +56,12 @@ export function checkLevel(def, world) {
     for (const [ch, entry] of Object.entries(def.legend ?? {})) {
         if (TILE_CHARS.has(ch) || ENTITY_CHARS.has(ch) || BUILTIN_LEGEND[ch]) {
             errors.push(`legend character '${ch}' is already used by the game`);
+        }
+        if (entry.kind === 'discolor') {
+            if (![1, -1, 'up', 'down'].includes(entry.dir)) {
+                errors.push(`legend '${ch}' (discolor): dir must be 1, -1, 'up' or 'down'`);
+            }
+            continue;
         }
         if (entry.kind === 'pole') {
             if (!entry.pair || !['N', 'S'].includes(entry.side)) {
@@ -164,6 +171,45 @@ export function checkLevel(def, world) {
 }
 
 /**
+ * A level that goes up as well as across (`climb`): can the flag be reached from the start at all - left, right
+ * and up, by the same jumps the climbing bot makes? (Errors, not warnings: an unreachable flag is a broken level.)
+ */
+export function checkClimb(def) {
+    const errors = [];
+    if (!def.climb) {
+        return errors;
+    }
+    const level = new Level(def);
+    const graph = standGraph(level);
+    const find = (ch) => {
+        for (let y = 0; y < def.map.length; y++) {
+            const x = def.map[y].indexOf(ch);
+            if (x >= 0) {
+                return graph.segs.findIndex((s) => s.row === y + 1 && x >= s.x0 - 1 && x <= s.x1 + 1);
+            }
+        }
+        return -1;
+    };
+    const start = find('@');
+    const goal = find('F');
+    const seen = new Set([start]);
+    const queue = [start];
+    while (queue.length) {
+        for (const j of graph.edges[queue.shift()]) {
+            if (!seen.has(j)) {
+                seen.add(j);
+                queue.push(j);
+            }
+        }
+    }
+    if (start < 0 || goal < 0 || !seen.has(goal)) {
+        const top = Math.min(...[...seen].map((i) => graph.segs[i]?.row ?? Infinity));
+        errors.push(`the flag cannot be reached from the start (the highest ground reached is row ${top})`);
+    }
+    return errors;
+}
+
+/**
  * Looks for places Josepho cannot jump on from, going right, with every color on (the most volume the level
  * can have). It is a rough guide, not a proof: it ignores ceilings, enemies and moving parts.
  * Returns { warnings, notes }: warnings are gaps too far for a safe jump; notes are gaps that need a flutter
@@ -184,7 +230,7 @@ export function checkJumps(def) {
         (aura(ch) && legend[ch].look === 'block');
     // (lamp light, the aurora's rhythm and field lines all count as there; so do fences - a freed greyling opens them)
     const lightLedge = (ch) => ['beam', 'pulse', 'arc'].includes(legend[ch]?.kind);
-    const standOn = (ch) => solid(ch) || ch === '=' || legend[ch]?.kind === 'oneway' || aura(ch) || lightLedge(ch);
+    const standOn = (ch) => solid(ch) || ch === '=' || legend[ch]?.kind === 'oneway' || aura(ch) || lightLedge(ch) || legend[ch]?.kind === 'paint';
     const free = (ch) => !solid(ch);
 
     // standable surfaces per column, joined into flat segments

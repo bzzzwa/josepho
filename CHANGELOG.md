@@ -2,6 +2,57 @@
 
 All notable changes to Josepho are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.9.0 - 2026-12-05
+
+Level 8 "Vez protikladu" (The Tower of opposites).
+
+### Added
+
+- Level 8 "Vez protikladu" (The Tower of opposites), Josepho's own level, in the colors of the nonbinary flag:
+  the first truly vertical level - one screen wide and eight floors high, climbed in a zigzag: each floor has a hole
+  on one side, left and right in turns, with ledges in it up to the next floor; whoever falls through lands one
+  floor down. Paint has volume only in its color; grey paint is drawn grey and see-through. Josepho gives color
+  back to whatever paint is inside the ring of dots around their feet. Discolorers, set in walls and floors, fire
+  grey bands - sideways, or up a shaft. Before each shot one breathes in for a second, louder and louder: its eye
+  glows and it ticks; grey motes are drawn in, the ticking quickens and the band's edges show as dashes; then the eye
+  flashes and the tone rises - and the band fills with grey, with a crash. The band is exactly what it hits, for as
+  long as it is there: paint in it goes grey, and Josepho in it loses their color - the ring goes grey and breaks,
+  and closes again as the color comes back; without color, grey paint near Josepho fizzles. The first time, the game
+  says why ("PAPRSEK TI VZAL BARVU", "BEZ BARVY RIMSU NEOBARVIS"). One floor, one thing to learn: grey paint
+  coming back to color as Josepho comes near; a band that only greys a bridge under Josepho's feet; the first band
+  at Josepho, over solid floor; a box kicked at a Discolorer, which falls silent for good; a band up a shaft; the
+  prism that gives black and white back to the flag - black ledges carry Josepho for the first time; all of it at
+  once; and at the top the mirror. Black and white come back as paint: a band greys them too. The second half is
+  harder: a band as wide as the shaft (wait beside it, climb quickly after it has fired) and bands across the
+  climbs. The mirror shows Josepho the way the Sorter sees them - a black half and a white half with a crack between.
+  In front of it the Sorter speaks and stumbles over its own words ("JSI ZTRACENY. ZTRACENA. ZTRACENE..."); Josepho
+  answers that both halves are theirs, with yellow and purple too ("JSEM TADY. CELE JA."); then the crack glows,
+  the halves slide together and the reflection is whole, in Josepho's colors, framed by their flag
+  ("ODRAZ JE ZASE CELY") - and the level ends.
+- Skatulkari - the Sorter's clerks with boxes on their heads (a stomp knocks the box off, the box can be kicked) -
+  are in the game, waiting for level 9.
+- A kicked box that is sliding hurts Josepho if it runs into them - jump it, or stomp it to stop it. On a
+  Discolorer it breaks (it does not fly back).
+- Wings of light in the colors of Josepho's flag when fluttering, from the Tower on.
+- A background for the Tower: a pale wall, black-framed windows onto the night, a checkered frieze.
+- Talks can have a `row`, for tall levels. Levels marked `climb` get a check that the flag can be reached at all.
+
+### Changed
+
+- Running no longer takes Ctrl: Ctrl+W - W being a jump key - closes the browser tab, and no page can stop that.
+  X, J and Shift run.
+- In a level that goes up (`climb`), signs take their texts bottom to top - in the order they are met.
+- The level bot finds its way in climbing levels: from the ground it can stand on it works out which ledge can be
+  reached from which and follows the shortest way to the flag - left, right and up - again after every fall. It
+  jumps a Discolorer's band, steps out of a shaft's band and climbs after it has fired, and lets grey paint take its
+  color back before jumping to it.
+
+### Fixed
+
+- The flag, prisms and lanterns count only at their own height: in the Tower walking the ground floor woke the prism
+  of black and white five floors up (and the prism up there then did nothing), and lit the lanterns above - so
+  leaving to the map and coming back started Josepho halfway up.
+
 ## 0.8.1 - 2026-10-14
 
 BLIT386 1.7.1, without the camera workaround.

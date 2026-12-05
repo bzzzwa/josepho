@@ -18,7 +18,7 @@ export const BELTS = { '<': -0.5, '>': 0.5, '{': -1, '}': 1 };
 export const TILE_CHARS = new Set(['.', ',', '#', 'R', 'B', '?', 'G', 'U', 'P', '=', '~', '^', '<', '>', '{', '}', 'I', 'E']);
 export const ENTITY_CHARS = new Set([
     '@', 'o', 'e', 't', 's', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'F', 'l', 'b', 'f', 'T', 'd', 'r', 'z', 'k',
-    'x', 'c', 'i', 'a',
+    'x', 'c', 'i', 'a', 'J', 'p', 'Z',
 ]);
 
 // Color-gated tiles every level knows. A level adds its own in `legend` (see src/levels/README.md):
@@ -35,7 +35,11 @@ export const ENTITY_CHARS = new Set([
 //         right now - see `pulse` in the level), or
 //         'arc' (a ledge of a field line: volume only while both poles of its `pair` are awake; with `pulses`
 //         also only in its gate's turn of the rhythm), or
-//         'pole' (not a tile: a compass stone, `side` 'N' or 'S' of `pair` - see Pole in actors.js)
+//         'pole' (not a tile: a compass stone, `side` 'N' or 'S' of `pair` - see Pole in actors.js), or
+//         'paint' (a block or ledge in its gate's color that a Discolorer's ray turns grey - then it has no volume
+//         until Josepho comes near and gives the color back; with `grey: true` it starts grey), or
+//         'discolor' (a Discolorer set in a wall or floor - its cell is solid - firing grey rays `dir` 1 (right),
+//         -1 (left), 'up' or 'down', `size` tiles thick, every `rest` frames - see Discolorer in actors.js)
 //   gate  the color group that must be on for the tile to have volume (a timer: the group it turns on)
 //   look  which art to draw: leaf, cloud, block, ledge, water
 export const BUILTIN_LEGEND = {
@@ -59,14 +63,15 @@ export class Level {
         this.tiles = def.map.map((row) => [...row]);
         this.spawns = [];
         // a level's arches and flutterers (legend kind 'arch', 'flyer') are objects, not tiles
-        const objectKinds = new Set(['arch', 'flyer', 'lamp', 'pole']);
+        const objectKinds = new Set(['arch', 'flyer', 'lamp', 'pole', 'discolor']);
         const archChars = new Set(Object.entries(def.legend ?? {}).filter(([, e]) => objectKinds.has(e.kind)).map(([c]) => c));
         for (let y = 0; y < this.h; y++) {
             for (let x = 0; x < this.w; x++) {
                 const ch = this.tiles[y][x];
                 if (ENTITY_CHARS.has(ch) || archChars.has(ch)) {
                     this.spawns.push({ ch, tx: x, ty: y });
-                    this.tiles[y][x] = this.fillUnder(def, x, y);
+                    // a Discolorer is set in a wall or a floor: its cell stays solid
+                    this.tiles[y][x] = def.legend?.[ch]?.kind === 'discolor' ? 'R' : this.fillUnder(def, x, y);
                 }
             }
         }
@@ -100,6 +105,17 @@ export class Level {
         this.arcsOn = new Set();
         // fences taken apart (by column)
         this.openFences = new Set();
+        // paint tiles a Discolorer's ray turned grey ("x,y")
+        this.greyed = new Set();
+        // paint that starts grey (`grey: true`): Josepho gives it its color as they come near
+        for (let y = 0; y < this.h; y++) {
+            for (let x = 0; x < this.w; x++) {
+                const e = this.legend[this.tiles[y][x]];
+                if (e?.kind === 'paint' && e.grey) {
+                    this.greyed.add(`${x},${y}`);
+                }
+            }
+        }
         // tile bounce animations: key "x,y" -> frames left
         this.bumps = new Map();
         // tiles changed while playing ("x,y" -> new character), so a saved game can put them back
@@ -162,6 +178,9 @@ export class Level {
             return !this.openFences.has(tx);
         }
         const e = this.legend[ch];
+        if (e?.kind === 'paint' && e.look === 'block') {
+            return tx === undefined || this.paintOn(e, tx, ty);
+        }
         return e?.kind === 'aura' && e.look === 'block' && this.litAt(tx, ty);
     }
 
@@ -193,6 +212,9 @@ export class Level {
         if (e?.kind === 'pulse' || e?.kind === 'arc') {
             return tx === undefined || this.ledgeOn(e);
         }
+        if (e?.kind === 'paint' && e.look !== 'block') {
+            return tx === undefined || this.paintOn(e, tx, ty);
+        }
         return e?.kind === 'aura' && e.look !== 'block' && this.litAt(tx, ty);
     }
 
@@ -208,6 +230,11 @@ export class Level {
         const y = ty * TILE + 4;
         const lit = (gate) => this.beams.some((b) => b.gate === gate && x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
         return (entry.needs ?? [entry.gate]).every(lit);
+    }
+
+    /** Has this paint tile volume right now: is its color back in the world, and is it not grey? */
+    paintOn(e, tx, ty) {
+        return !!this.gates[e.gate] && !this.greyed.has(`${tx},${ty}`);
     }
 
     /** Has this pulse or arc ledge volume right now? */
@@ -484,6 +511,29 @@ export class Level {
         }
         // about to run out: blink between the tile and its ghost
         const on = !!this.gates[entry.gate] && !(this.blinking.has(entry.gate) && Math.floor(this.tick / 5) % 2);
+        if (entry.kind === 'paint') {
+            const ty = Math.floor((y + 4) / TILE);
+            const block = entry.look === 'block';
+            const k = this.stripeIndex[entry.gate] ?? 0;
+            if (!this.gates[entry.gate]) {
+                // its color is not back yet (black and white in the Tower, before their prism): a ghost of it
+                gfx.draw(block ? 'sBlockGhost' : 'sLedgeGhost', x, y, k * STRIPE_SHADES);
+            } else if (this.greyed.has(`${tx},${ty}`)) {
+                // grey paint: no color, so no volume - drawn grey, see-through, with a dashed edge
+                if (block) {
+                    for (let r = 1; r < TILE; r++) {
+                        gfx.ditherRow('dither25', x, y + r, TILE, C.GREY, r);
+                    }
+                }
+                for (let c = 0; c < TILE; c += 2) {
+                    gfx.pixel(x + c, y, C.GREY);
+                    gfx.pixel(x + c + 1, y + 1, C.GREY_DK);
+                }
+            } else {
+                gfx.draw(block ? 'hBlock' : 'hLedge', x, y, k * HINT_SHADES);
+            }
+            return;
+        }
         if (entry.kind === 'pulse' || entry.kind === 'arc') {
             // its turn: lit; its turn coming (the last half second): flickering in; otherwise a faint outline
             const k = (this.stripeIndex[entry.gate] ?? 0);
