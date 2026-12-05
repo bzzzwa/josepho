@@ -2,7 +2,9 @@
 
 All notable changes to Josepho are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.9.0 - 2026-12-05
+
+Level 8 "Vez protikladu" (The Tower of opposites).
 
 ### Added
 
