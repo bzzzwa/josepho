@@ -527,7 +527,7 @@ export function runBot(game, { maxFrames = 60 * 60 * 6 } = {}) {
  * The ground Josepho can stand on, as flat segments { row, x0, x1, solid } (tiles), and which segment can be
  * reached from which: a jump up to 4 rows, across a gap of a few tiles, or any drop. Gated, light and paint tiles
  * count as there. Used by the climbing bot (and the reachability check) for levels that go up as well as across.
- * In a level wider than tall (the canyon) a jump may also glide - with the wings - across a gap of up to 10 tiles to
+ * In a level wider than tall (the canyon) a jump may also glide - with the wings - across a gap of up to 11 tiles to
  * ground at the same height or lower; edges like that are marked in `glides`.
  */
 export function standGraph(level) {
@@ -574,7 +574,7 @@ export function standGraph(level) {
                 }
                 return true;
             };
-            if (glide && rise <= 0 && gap > 6 && gap <= 10 && open()) {
+            if (glide && rise <= 0 && gap > 6 && gap <= 11 && open()) {
                 glides.add(`${i},${j}`);
                 edges[i].push(j);
                 return;
