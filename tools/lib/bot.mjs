@@ -693,14 +693,18 @@ function runClimbBot(game, { maxFrames }) {
                         !e.inRay(p.px, p.px + p.w, p.py, p.bottom),
                 );
                 const creature = game.enemies.find(
-                    (e) => e.state === 'walk' && Math.abs(e.py + (e.h ?? 8) - p.bottom) < 6 && Math.sign(e.px - p.px) === (Math.sign(d) || dir) && Math.abs(e.px - p.px) < 20,
+                    (e) =>
+                        Math.abs(e.py + (e.h ?? 8) - p.bottom) < 6 &&
+                        ((e.state === 'walk' && Math.sign(e.px - p.px) === (Math.sign(d) || dir) && Math.abs(e.px - p.px) < 20) ||
+                            // a sliding box coming at Josepho
+                            (e.state === 'slide' && Math.sign(e.vx) === Math.sign(p.px - e.px) && Math.abs(e.px - p.px) < 28)),
                 );
                 if (inShaftRay) {
                     keys.push(p.cx >= inShaftRay.x + 8 ? RIGHT : LEFT);
                 } else if (ray) {
                     hold = 14; // jump straight up over the ray
                     dir = 0;
-                } else if (creature && Math.abs(d) > 6) {
+                } else if (creature && (Math.abs(d) > 6 || creature.state === 'slide')) {
                     hold = 12;
                     dir = Math.sign(d);
                 } else if (Math.abs(d) > 3 && !shaftRay) {

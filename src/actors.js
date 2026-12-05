@@ -1946,9 +1946,10 @@ export class Discolorer {
 }
 
 /**
- * A box (`p`): left behind by a stomped Skatulkar, or lying about. Touch it from the side and it is kicked: it slides,
- * bounces off walls, sweeps creatures away and shuts down a Discolorer it hits. Stomp a sliding box to stop it.
- * It never hurts Josepho.
+ * A box (`p`): left behind by a stomped Skatulkar, or lying about. Touch a still box from the side and it is kicked:
+ * it slides, bounces off walls and sweeps creatures away - and Josepho too: a sliding box hurts whoever it runs into
+ * (except for a moment right after the kick). Stomp a sliding box to stop it. A Discolorer it hits falls silent for
+ * good, and the box breaks.
  */
 export class Box {
     alive = true;
@@ -1988,6 +1989,12 @@ export class Box {
             this.state = 'still';
             this.vx = 0;
             p.vy = -40;
+        } else if (this.state === 'slide') {
+            // it runs into Josepho
+            if (!p.invuln) {
+                p.hurt(game);
+            }
+            return;
         } else if (this.state === 'still') {
             this.state = 'slide';
             this.vx = (p.cx < this.px + 4 ? 1 : -1) * 48;
@@ -2025,7 +2032,10 @@ export class Box {
             }
             if (e instanceof Discolorer && e.state !== 'off') {
                 e.switchOff(game);
-                this.vx = -this.vx;
+                // the box breaks on it (it does not fly back at Josepho)
+                this.alive = false;
+                game.fx.burst(this.px + 4, this.py + 3, 10, [C.WOOD, C.WOOD_DK, C.INK], 1.6);
+                return;
             } else if (e.state === 'walk' && e !== this) {
                 // swept away
                 if (typeof e.free === 'function' && game.def.freeGreylings) {

@@ -85,7 +85,7 @@ gated tiles can be walked through). The built-in groups are `sky`, `earth`, `gre
 | `}` `{` | fast sorting belt | | `c` | clerk behind a counter (decoration) |
 | `I` | ice (solid, slippery) | | `i` | icicle: hangs under an overhang, quivers, drips, falls; grows back |
 | | | | `J` | Skatulkar: a clerk with a box on its head; a stomp knocks the box off (the clerk runs away) |
-| | | | `p` | box: touch it from the side to kick it; it slides, bounces off walls, sweeps creatures away and shuts down a Discolorer |
+| | | | `p` | box: touch it from the side to kick it; it slides, bounces off walls and sweeps creatures away - and hurts Josepho if it runs into them (stomp it to stop it); a Discolorer it hits falls silent, and the box breaks |
 | | | | `Z` | the mirror at the top of the Tower |
 | `E` | a fence of the Sorter's (solid until a greyling freed nearby takes it apart) | | `a` | arctic fox: white on ice, brown on the tundra; runs off |
 

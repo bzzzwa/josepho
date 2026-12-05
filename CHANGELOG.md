@@ -29,6 +29,8 @@ All notable changes to Josepho are listed here. Versions follow [Semantic Versio
   ("ODRAZ JE ZASE CELY") - and the level ends.
 - Skatulkari - the Sorter's clerks with boxes on their heads (a stomp knocks the box off, the box can be kicked) -
   are in the game, waiting for level 9.
+- A kicked box that is sliding hurts Josepho if it runs into them - jump it, or stomp it to stop it. On a
+  Discolorer it breaks (it does not fly back).
 - Wings of light in the colors of Josepho's flag when fluttering, from the Tower on.
 - A background for the Tower: a pale wall, black-framed windows onto the night, a checkered frieze.
 - Talks can have a `row`, for tall levels. Levels marked `climb` get a check that the flag can be reached at all.
