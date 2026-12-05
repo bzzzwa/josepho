@@ -665,8 +665,13 @@ function runClimbBot(game, { maxFrames }) {
                 const d = takeoff - p.cx;
                 const landing = [...Array(next.x1 - next.x0 + 1).keys()].map((k) => `${next.x0 + k},${next.row}`);
                 const greyLanding = landing.some((k) => level.greyed.has(k));
+                // a shaft's band about to fire where Josepho stands on firm floor: step out of it, to the side. (On a
+                // ledge in the shaft there is nowhere to step: climb on, quickly - the wait below does not apply.)
+                const inBand = game.enemies.find((e) => e.vertical && e.state !== 'off' && e.inRay(p.px - 2, p.px + p.w + 2, p.py, p.bottom));
+                const inShaftRay = cur.solid && inBand && (inBand.state === 'charge' || inBand.timer > inBand.rest - 50) ? inBand : null;
+                const hurry = !cur.solid && inBand;
                 // (a shaft's ray due soon: wait until it has fired; also when the way there leads through it)
-                const shaftRay = game.enemies.some(
+                const shaftRay = !hurry && game.enemies.some(
                     (e) =>
                         e.vertical &&
                         e.state !== 'off' &&
@@ -675,12 +680,20 @@ function runClimbBot(game, { maxFrames }) {
                             e.inRay(Math.min(p.cx, takeoff) - 4, Math.max(p.cx, takeoff) + 4, p.py, p.bottom)),
                 );
                 const ray = rayAhead(game, p);
+                // a sideways band across the way of the jump, due soon (or there now): wait for it to pass
+                const top = Math.min(cur.row, next.row) * 8 - 12;
+                const bottom = Math.max(cur.row, next.row) * 8 - 1;
+                const across = game.enemies.some(
+                    (e) =>
+                        e.rest !== undefined &&
+                        !e.vertical &&
+                        e.state !== 'off' &&
+                        (e.state === 'charge' || e.state === 'fire' || e.timer > e.rest - 40) &&
+                        e.inRay(Math.min(cur.x0, next.x0) * 8, (Math.max(cur.x1, next.x1) + 1) * 8, top, bottom) &&
+                        !e.inRay(p.px, p.px + p.w, p.py, p.bottom),
+                );
                 const creature = game.enemies.find(
                     (e) => e.state === 'walk' && Math.abs(e.py + (e.h ?? 8) - p.bottom) < 6 && Math.sign(e.px - p.px) === (Math.sign(d) || dir) && Math.abs(e.px - p.px) < 20,
-                );
-                // a shaft's ray about to fire where Josepho stands: step out of it, to the side
-                const inShaftRay = game.enemies.find(
-                    (e) => e.vertical && e.state !== 'off' && (e.state === 'charge' || e.timer > e.rest - 50) && e.inRay(p.px - 2, p.px + p.w + 2, p.py, p.bottom),
                 );
                 if (inShaftRay) {
                     keys.push(p.cx >= inShaftRay.x + 8 ? RIGHT : LEFT);
@@ -694,7 +707,7 @@ function runClimbBot(game, { maxFrames }) {
                     keys.push(d > 0 ? RIGHT : LEFT);
                 } else if (Math.abs(d) > 3) {
                     // a shaft's ray is due on the way: wait
-                } else if ((greyLanding && (p.greyT > 0 || f % 4 !== 0)) || shaftRay) {
+                } else if ((greyLanding && (p.greyT > 0 || f % 4 !== 0)) || shaftRay || (across && rise !== 0)) {
                     // wait: the landing is grey (it takes its color back as Josepho waits nearby), or a ray is due
                 } else if (rise < 0 && overlap === false) {
                     keys.push(dir > 0 ? RIGHT : LEFT);

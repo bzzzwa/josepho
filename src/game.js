@@ -239,6 +239,7 @@ export class Game {
         this.lamps = []; // office lamps (level 6)
         this.poles = []; // compass stones (level 7)
         this.mirror = null; // the mirror at the top of the Tower (level 8)
+        this.scene = null; // the mirror scene at the end of the Tower: { t }
         this.fizzles = []; // grey paint that could not take color from a grey Josepho: small crosses, fading
         this.hinted = new Set(); // one-time hints shown in this level
         // a level with paint (level 8): Josepho's color reaches around them, and the reach is drawn
@@ -883,6 +884,11 @@ export class Game {
             this.updateTalk(inp);
             return;
         }
+        if (this.scene) {
+            // the mirror scene holds the game still too
+            this.updateMirrorScene();
+            return;
+        }
 
         const p = this.player;
         const prevCx = p.cx;
@@ -1484,6 +1490,42 @@ export class Game {
         }
     }
 
+    /**
+     * The end of the Tower: Josepho faces the mirror; its crack glows and hums, the black half and the white half
+     * slide together, and the reflection is whole - in Josepho's colors, framed by their flag. Then the level ends.
+     */
+    updateMirrorScene() {
+        const sc = this.scene;
+        const m = this.mirror;
+        const p = this.player;
+        sc.t++;
+        p.vx = 0;
+        p.facing = m.cx < p.cx ? -1 : 1;
+        if (sc.t === 1) {
+            this.sound.play('text', { pitch: 0.6, volume: 0.6 });
+        }
+        if (sc.t > 30 && sc.t < 100) {
+            m.join = Math.min(1, (sc.t - 30) / 60);
+            if (sc.t % 8 === 0) {
+                this.sound.play('text', { pitch: 0.8 + m.join, volume: 0.5 });
+                this.fx.add({ kind: 'px', x: m.cx, y: m.bottom - 4 - (sc.t % 20), vx: 0, vy: -0.4, life: 20, color: C.WHITE });
+            }
+        }
+        if (sc.t === 100) {
+            m.whole = true;
+            p.flagWings = true;
+            p.happy = true;
+            this.fx.sparks(m.cx, m.bottom - 12, 40, 2);
+            this.fx.kick(3);
+            this.sound.arpeggio([62, 66, 69, 74, 78], 5, 'bell', 1);
+            this.banner = { text: 'ODRAZ JE ZASE CELÝ', t: 0 };
+        }
+        if (sc.t >= 190) {
+            this.scene = null;
+            this.startFinale();
+        }
+    }
+
     /** A Discolorer's ray caught Josepho: their color is gone for a while (the first time, the game says so). */
     loseColor() {
         const p = this.player;
@@ -1599,9 +1641,12 @@ export class Game {
     startTalks(p) {
         for (const t of this.talks) {
             // (with `row`, only up there: in a tall level a column is not enough)
-            if (!t.done && p.cx >= t.at * TILE && (t.row === undefined || p.bottom <= (t.row + 1) * TILE)) {
+            // (`dir: -1`: when reached going left, at that column or further)
+            const reached = t.dir === -1 ? p.cx <= t.at * TILE + 4 : p.cx >= t.at * TILE;
+            if (!t.done && reached && (t.row === undefined || p.bottom <= (t.row + 1) * TILE)) {
                 t.done = true;
-                this.talk = { lines: t.lines, line: 0, typed: 0 };
+                // (`then`: what happens once it is read - 'mirror': the scene at the end of the Tower)
+                this.talk = { lines: t.lines, line: 0, typed: 0, then: t.then };
                 p.vx = 0;
                 return;
             }
@@ -1624,7 +1669,11 @@ export class Game {
                 t.line++;
                 t.typed = 0;
             } else {
+                const then = this.talk.then;
                 this.talk = null;
+                if (then === 'mirror' && this.mirror) {
+                    this.scene = { t: 0 };
+                }
             }
         }
     }
@@ -2109,7 +2158,10 @@ export class Game {
         for (const pole of this.poles) {
             pole.render(gfx, cx, cy);
         }
-        this.mirror?.render(gfx, cx, cy, this.player, this.tick);
+        if (this.mirror) {
+            const flag = (this.def.spectrum ?? []).map((_, k) => STRIPE0 + k * STRIPE_SHADES + 1);
+            this.mirror.render(gfx, cx, cy, this.player, this.tick, flag);
+        }
         for (const f of this.foxes) {
             f.render(gfx, cx, cy);
         }

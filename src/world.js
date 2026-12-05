@@ -179,7 +179,7 @@ export class Level {
         }
         const e = this.legend[ch];
         if (e?.kind === 'paint' && e.look === 'block') {
-            return tx === undefined || !this.greyed.has(`${tx},${ty}`);
+            return tx === undefined || this.paintOn(e, tx, ty);
         }
         return e?.kind === 'aura' && e.look === 'block' && this.litAt(tx, ty);
     }
@@ -213,7 +213,7 @@ export class Level {
             return tx === undefined || this.ledgeOn(e);
         }
         if (e?.kind === 'paint' && e.look !== 'block') {
-            return tx === undefined || !this.greyed.has(`${tx},${ty}`);
+            return tx === undefined || this.paintOn(e, tx, ty);
         }
         return e?.kind === 'aura' && e.look !== 'block' && this.litAt(tx, ty);
     }
@@ -230,6 +230,11 @@ export class Level {
         const y = ty * TILE + 4;
         const lit = (gate) => this.beams.some((b) => b.gate === gate && x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1);
         return (entry.needs ?? [entry.gate]).every(lit);
+    }
+
+    /** Has this paint tile volume right now: is its color back in the world, and is it not grey? */
+    paintOn(e, tx, ty) {
+        return !!this.gates[e.gate] && !this.greyed.has(`${tx},${ty}`);
     }
 
     /** Has this pulse or arc ledge volume right now? */
@@ -510,7 +515,10 @@ export class Level {
             const ty = Math.floor((y + 4) / TILE);
             const block = entry.look === 'block';
             const k = this.stripeIndex[entry.gate] ?? 0;
-            if (this.greyed.has(`${tx},${ty}`)) {
+            if (!this.gates[entry.gate]) {
+                // its color is not back yet (black and white in the Tower, before their prism): a ghost of it
+                gfx.draw(block ? 'sBlockGhost' : 'sLedgeGhost', x, y, k * STRIPE_SHADES);
+            } else if (this.greyed.has(`${tx},${ty}`)) {
                 // grey paint: no color, so no volume - drawn grey, see-through, with a dashed edge
                 if (block) {
                     for (let r = 1; r < TILE; r++) {

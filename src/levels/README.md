@@ -25,7 +25,7 @@ One file per level: `level1.js`, `level2.js`, ... Each exports one object. `inde
 | `legend` | no | The level's own color-gated tiles: `{ char: { gate, kind, look } }`. |
 | `startOn` | no | Color groups already on when the level starts, e.g. `['sky', 'earth']`. |
 | `switches` | if the map has `P` | The two color groups a tide switch flips between, e.g. `['shallow', 'deep']`. |
-| `talks` | no | Conversations: `[{ at: column, lines: [[speaker, text], ...] }]`, shown when Josepho first reaches `at`. With `row`, only once Josepho is at that row or higher (a tall level). |
+| `talks` | no | Conversations: `[{ at: column, lines: [[speaker, text], ...] }]`, shown when Josepho first reaches `at`. With `row`, only once Josepho is at that row or higher (a tall level); with `dir: -1`, when reached going left (at that column or further left). `then: 'mirror'`: once it is read, the mirror scene ends the level (the Tower). |
 | `climb` | no | `true`: a level that goes up as well as across. The test bot then finds its way to the flag (left, right and up), and the checks make sure the flag can be reached from the start at all. |
 | `freeGreylings` | no | `true` (level 5 on): a stomp frees a greyling instead of squashing it - it gets its colors back and leaves a mote. In a dark level it flies along with Josepho and lights the way ahead (up to three; they stay after Josepho dies and fly home at the flag); otherwise it runs off home. A freed greyling never comes back grey. |
 | `freeTalk` | no | Lines `[[speaker, text], ...]` shown when the first greyling of the level is freed. |
@@ -193,8 +193,10 @@ Rules the level 7 build taught:
 
 ### Discolorers and paint (level 8)
 
-A paint tile (`kind: 'paint'`, `look: 'block'` or `'ledge'`, `gate` = its color) is solid in its color. Grey, it has
-no volume - it is drawn grey and see-through, with a dashed edge. With `grey: true` it starts grey. Josepho gives the
+A paint tile (`kind: 'paint'`, `look: 'block'` or `'ledge'`, `gate` = its color) is solid in its color - once that color
+is back in the world (black and white paint in the Tower carry nothing until their prism; until then they show as
+ghosts). Grey, it has no volume - it is drawn grey and see-through, with a dashed edge. With `grey: true` it starts
+grey. Josepho gives the
 color back to whatever paint is inside the ring of dots around their feet (3 tiles).
 
 A Discolorer (`kind: 'discolor'`) is set in a wall or a floor - its cell is solid, Josepho can walk over it. `dir` is
@@ -218,6 +220,9 @@ Rules the level 8 build taught:
 - A tall level: make it one screen wide (24 tiles) and climb it in a zigzag - floors with a hole on one side, left
   and right in turns, with ledges in the hole up to the next floor; falling through drops one floor. Mark it `climb`.
 - Signs take their texts in the order they are met: left to right (by column), and in a `climb` level bottom to top.
+- Prisms and lanterns count only at their own height, so a floor may run right under or over one.
+- Make the second half harder than the first: in the Tower, a band as wide as the shaft (wait beside it, then climb
+  quickly) and bands across the climbs (time the jumps).
 - Leave two rows clear under anything hanging over a walkway: Josepho is that tall.
 - Never put a walking creature where Josepho lands after a bridge of paint - landing and dodging at once is too much.
 

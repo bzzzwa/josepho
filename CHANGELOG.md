@@ -20,9 +20,13 @@ All notable changes to Josepho are listed here. Versions follow [Semantic Versio
   coming back to color as Josepho comes near; a band that only greys a bridge under Josepho's feet; the first band
   at Josepho, over solid floor; a box kicked at a Discolorer, which falls silent for good; a band up a shaft; the
   prism that gives black and white back to the flag - black ledges carry Josepho for the first time; all of it at
-  once; and at the top the mirror, showing Josepho split in two, black and white. The Sorter stumbles over its own
-  words ("JSI ZTRACENY. ZTRACENA. ZTRACENE..."), Josepho answers "NIKAM SE NEZTRACIM. JSEM TADY.", and when the
-  flag unfurls the reflection comes together.
+  once; and at the top the mirror. Black and white come back as paint: a band greys them too. The second half is
+  harder: a band as wide as the shaft (wait beside it, climb quickly after it has fired) and bands across the
+  climbs. The mirror shows Josepho the way the Sorter sees them - a black half and a white half with a crack between.
+  In front of it the Sorter speaks and stumbles over its own words ("JSI ZTRACENY. ZTRACENA. ZTRACENE..."); Josepho
+  answers that both halves are theirs, with yellow and purple too ("JSEM TADY. CELE JA."); then the crack glows,
+  the halves slide together and the reflection is whole, in Josepho's colors, framed by their flag
+  ("ODRAZ JE ZASE CELY") - and the level ends.
 - Skatulkari - the Sorter's clerks with boxes on their heads (a stomp knocks the box off, the box can be kicked) -
   are in the game, waiting for level 9.
 - Wings of light in the colors of Josepho's flag when fluttering, from the Tower on.
@@ -41,7 +45,9 @@ All notable changes to Josepho are listed here. Versions follow [Semantic Versio
 
 ### Fixed
 
-- The flag counts only at its height: in a tall level it may stand right above the start.
+- The flag, prisms and lanterns count only at their own height: in the Tower walking the ground floor woke the prism
+  of black and white five floors up (and the prism up there then did nothing), and lit the lanterns above - so
+  leaving to the map and coming back started Josepho halfway up.
 
 ## 0.8.1 - 2026-10-14
 

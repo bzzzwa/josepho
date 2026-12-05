@@ -614,7 +614,8 @@ export class Prism {
 
     /** Touching anywhere in its column counts, so it cannot be jumped over by accident. */
     hits(p) {
-        return !this.awake && p.px + p.w > this.cx - 5 && p.px < this.cx + 5;
+        // (and near its height - a jump over it counts - so in a tall level the floors under and over it do not)
+        return !this.awake && p.px + p.w > this.cx - 5 && p.px < this.cx + 5 && p.py < this.bottom && p.bottom > this.bottom - 56;
     }
 
     render(gfx, camX, camY, tick) {
@@ -672,7 +673,8 @@ export class Lantern {
 
     /** Passing its column lights it, even mid-jump. */
     hits(p) {
-        return p.px < this.x + 6 && p.px + p.w > this.x;
+        // (and near its height - a jump over it counts - so a lantern a floor up does not light from below)
+        return p.px < this.x + 6 && p.px + p.w > this.x && p.py < this.bottom && p.bottom > this.bottom - 56;
     }
 
     render(gfx, camX, camY) {
@@ -2116,44 +2118,53 @@ export class Skatulkar extends Walker {
 }
 
 /**
- * The mirror at the top of the Tower (`Z`): 16 x 24. It shows Josepho split in two - a black half and a white half,
- * the way the Sorter sees them - until the flag unfurls: then the halves come together, in color.
+ * The mirror at the top of the Tower (`Z`): 16 x 24. It shows Josepho the way the Sorter sees them - split in two, a
+ * black half and a white half with a crack between, always, so it can be seen from afar. In the scene at the end of
+ * the Tower (`join` going from 0 to 1) the crack glows and the halves slide together; then (`whole`) the reflection is
+ * Josepho in their own colors, framed by the stripes of their flag.
  */
 export class Mirror {
     constructor(tx, ty) {
         this.x = tx * TILE - 4;
+        this.cx = tx * TILE + 4;
         this.bottom = (ty + 1) * TILE;
+        this.join = 0;
         this.whole = false;
     }
 
-    render(gfx, camX, camY, player, tick) {
+    /** flag: the palette slots of the flag's stripes, for the frame once the reflection is whole. */
+    render(gfx, camX, camY, player, tick, flag = []) {
         const x = this.x - camX;
         const y = this.bottom - 24 - camY;
-        gfx.rect(x - 1, y - 1, 18, 26, C.INK);
-        gfx.rect(x, y, 16, 24, C.GREY_LT);
-        gfx.ditherRow('dither25', x, y + 2, 16, C.WHITE, 0);
-        // the reflection: near enough, Josepho's own shape, facing back
-        const near = Math.abs(player.cx - (this.x + 8)) < 40;
-        if (!near && !this.whole) {
-            return;
+        if (this.whole && flag.length) {
+            // a frame in the stripes of the flag, turning slowly
+            flag.forEach((c, i) => {
+                const k = (i + Math.floor(tick / 12)) % flag.length;
+                gfx.frame(x - 2 - k, y - 2 - k, 20 + 2 * k, 28 + 2 * k, c);
+            });
         }
-        const name = this.whole ? 'j.idle0' : 'j.idle0<';
-        const rx = x + 3;
+        // a dark glass, so both halves - the black one and the white one - show on it
+        gfx.rect(x - 1, y - 1, 18, 26, C.INK);
+        gfx.rect(x, y, 16, 24, C.GREY);
+        gfx.ditherRow('dither25', x, y + 2, 16, C.GREY_LT, 0);
+        gfx.ditherRow('dither25', x, y + 4, 16, C.GREY_LT, 1);
+        const rx = x + 4;
         const ry = y + 24 - 12;
         if (this.whole) {
-            gfx.draw(name, rx, ry);
+            gfx.draw('j.idle0', rx, ry);
             if (Math.floor(tick / 10) % 2) {
-                gfx.tint(`${name}~`, rx - 1, ry - 1, C.MOTE);
+                gfx.tint('j.idle0~', rx - 1, ry - 1, C.MOTE);
             }
-        } else {
-            // two halves of the silhouette: black on the left, white on the right, a crack between
-            const mask = `${name}~`;
-            const mw = gfx.width(mask);
-            const mh = gfx.height(mask);
-            const half = Math.floor(mw / 2);
-            gfx.drawPart(mask, 0, 0, half, mh, rx - 1, ry - 1, C.INK - 1);
-            gfx.drawPart(mask, half, 0, mw - half, mh, rx - 1 + half, ry - 1, C.WHITE - 1);
-            gfx.rect(rx - 1 + half, ry - 1, 1, mh, C.GREY_DK);
+            return;
         }
+        // Josepho's silhouette in two halves - black on the left, white on the right - apart, with a crack down the
+        // glass between them; the gap closes as they join
+        const gap = Math.round((1 - this.join) * 3);
+        const sx = x + 4;
+        const sy = y + 24 - 11;
+        gfx.drawPart('mirrorSilhouette', 0, 0, 4, 10, sx - gap, sy, C.INK - 1);
+        gfx.drawPart('mirrorSilhouette', 5, 0, 4, 10, sx + 5 + gap, sy, C.WHITE - 1);
+        const crack = this.join > 0 && Math.floor(tick / 3) % 2 ? C.WHITE : C.GREY_DK;
+        gfx.rect(x + 8, y + 1, 1, 22, crack);
     }
 }

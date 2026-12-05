@@ -1,7 +1,8 @@
 // level8.js - Level 8, "Vez protikladu" (The Tower of opposites). Josepho's own level.
 // The Sorter's Tower, all black and white, rises over the tundra: one screen wide, eight floors high, climbed in a
 // zigzag - each floor has a hole on one side, left and right in turns, with ledges in it up to the next floor;
-// whoever falls through lands one floor down. Paint has volume only in its color: grey paint carries nothing.
+// whoever falls through lands one floor down. Paint has volume only in its color: grey paint carries nothing (and
+// black and white paint nothing until their prism).
 // Josepho gives color back to whatever paint is inside the ring of dots around them. Discolorers fire grey bands:
 // paint in a band goes grey, and Josepho in one loses their color - the ring goes grey and breaks, and closes again
 // as the color comes back. One floor, one thing to learn:
@@ -9,16 +10,16 @@
 //   1  a Discolorer greys a bridge - its band runs under Josepho's feet, it never touches them
 //   2  the first band at Josepho, over solid floor: without color the grey ledges up stay grey - wait, or jump it
 //   3  a box: kick it at the Discolorer, and it falls silent for good
-//   4  a band up the shaft: step aside, climb after it has fired
-//   5  the prism of black and white: black ledges carry Josepho
+//   4  a band up the shaft, as wide as the shaft: wait beside it, climb quickly after it has fired
+//   5  the prism of black and white - which come back as paint: two bands across the climb, time the jumps
 //   6  all of it at once
-//   7  the top: the mirror
+//   7  the top: the mirror - the Sorter shows Josepho split in two; Josepho answers; the halves join
 // The plan is in docs/pribeh.md; the shape of a level file is described in src/levels/README.md.
 //
 // Legend (this level)
 //   ,  backdrop    Y  yellow paint block, grey at the start    u  purple paint ledge    v  the same, grey at the start
-//   q  black ledge    w  white ledge     (they carry Josepho once the prism gives black and white back)
-//   K  Discolorer firing left   M  firing right   V  firing up a shaft, two tiles wide   Q  firing left (floor 6)
+//   q  black paint ledge    w  white paint ledge     (no volume until the prism gives black and white back)
+//   K  Discolorer firing left   M, A, D  firing right   V  firing up the shaft, five tiles wide   Q  firing left
 //   p  box   Z  the mirror   z  lost shade
 // Everything else as in level1.js.
 
@@ -51,26 +52,26 @@ export const LEVEL8 = {
         'R .*22 R',
         'R .*22 R',
         'R .*22 R',
-        'R .*2 F .*6 Z .*12 R',
+        'R .*2 F .*3 Z .*15 R',
         'R #*16 .*5 # R',
         'R #*16 .*5 # R',
         'R .*22 R',
         'R .*16 w*3 .*3 R',
         'R .*22 R',
         'R .*22 R',
-        'R .*18 q*3 . R',
+        'R .*15 D .*2 q*3 . R',
         'R .*11 z .*10 R',
         'R .*22 R',
         'R .*16 w*3 .*3 R',
         'R .*22 R',
         'R .*6 l .*14 Q R',
-        'R # .*5 #*2 Y*6 #*8 R',
-        'R # .*5 #*2 ,*6 #*8 R',
+        'R # .*5 # Y*8 #*7 R',
+        'R # .*5 # ,*8 #*7 R',
         'R .*22 R',
-        'R .*3 q*3 .*16 R',
+        'R .*3 q*3 .*15 K R',
         'R .*22 R',
         'R .*22 R',
-        'R . q*3 .*18 R',
+        'R A q*3 .*18 R',
         'R .*7 o . o . o .*10 R',
         'R .*22 R',
         'R .*3 q*3 .*16 R',
@@ -88,7 +89,7 @@ export const LEVEL8 = {
         'R .*16 u*3 .*3 R',
         'R .*22 R',
         'R .*7 l . s .*12 R',
-        'R # .*5 #*12 V #*3 R',
+        'R # .*5 #*10 V #*5 R',
         'R # .*5 #*16 R',
         'R .*22 R',
         'R .*3 v*3 .*16 R',
@@ -153,14 +154,16 @@ export const LEVEL8 = {
         Y: { kind: 'paint', gate: 'yellow', look: 'block', grey: true },
         u: { kind: 'paint', gate: 'purple', look: 'ledge' },
         v: { kind: 'paint', gate: 'purple', look: 'ledge', grey: true },
-        q: { gate: 'black', kind: 'oneway', look: 'ledge' },
-        w: { gate: 'white', kind: 'oneway', look: 'ledge' },
+        q: { kind: 'paint', gate: 'black', look: 'ledge' },
+        w: { kind: 'paint', gate: 'white', look: 'ledge' },
         // Discolorers: `dir` 1 fires right, -1 left, 'up' or 'down'; `size` the band's thickness in tiles; `rest`
         // frames between shots; `phase` frames into the rest at the start
         K: { kind: 'discolor', dir: -1, rest: 150 },
         M: { kind: 'discolor', dir: 1, rest: 110 },
-        V: { kind: 'discolor', dir: 'up', size: 2, rest: 110 },
-        Q: { kind: 'discolor', dir: -1, rest: 150, phase: 60 },
+        V: { kind: 'discolor', dir: 'up', size: 5, rest: 160 },
+        A: { kind: 'discolor', dir: 1, rest: 130 },
+        Q: { kind: 'discolor', dir: -1, rest: 120, phase: 60 },
+        D: { kind: 'discolor', dir: 1, rest: 100, phase: 30 },
     },
 
     startOn: ['sky', 'earth', 'green', 'bloom', 'yellow', 'purple'],
@@ -187,12 +190,16 @@ export const LEVEL8 = {
 
     talks: [
         {
-            // at the top, by the mirror
-            at: 1,
+            // at the top, in front of the mirror (reached going left); then the mirror scene ends the level
+            at: 10,
             row: 11,
+            dir: -1,
+            then: 'mirror',
             lines: [
-                ['TŘÍDIČ', 'JSI ZTRACENÝ. ZTRACENÁ. ZTRACENÉ...'],
-                ['JOSEPHO', 'NIKAM SE NEZTRÁCÍM. JSEM TADY.'],
+                ['TŘÍDIČ', 'PODÍVEJ SE DO ZRCADLA. TAK TĚ VIDÍM JÁ: DVĚ PŮLKY. ČERNOU A BÍLOU.'],
+                ['TŘÍDIČ', 'VYBER SI JEDNU. JINAK JSI ZTRACENÝ. ZTRACENÁ. ZTRACENÉ...'],
+                ['JOSEPHO', 'NEVYBERU SI. OBĚ PŮLKY JSOU MOJE. A K NIM ŽLUTÁ A FIALOVÁ.'],
+                ['JOSEPHO', 'NIKAM SE NEZTRÁCÍM. JSEM TADY. CELÉ JÁ.'],
             ],
         },
     ],
@@ -204,8 +211,8 @@ export const LEVEL8 = {
         'ODBARVOVAČ BERE ŘÍMSÁM BARVU. TY JIM JI VRACÍŠ.',
         'PAPRSEK BERE BARVU I TOBĚ. BEZ NÍ NIC NEOBARVÍŠ. PŘESKOČ HO.',
         'KOPNI DO KRABICE. A ODBARVOVAČ UMLKNE.',
-        'V ŠACHTĚ STŘÍLÍ VZHŮRU. USTUP STRANOU A LEZ, AŽ VYSTŘELÍ.',
-        'ČERNÁ NENÍ PRÁZDNOTA. TEĎ NESE.',
+        'V ŠACHTĚ STŘÍLÍ VZHŮRU. POČKEJ VEDLE, AŽ VYSTŘELÍ, A PAK RYCHLE NAHORU.',
+        'ČERNÁ A BÍLÁ JSOU TVOJE BARVY. PAPRSEK JIM JE BERE. TY JE VRACÍŠ.',
     ],
 
     prisms: [{ turnsOn: ['black', 'white'], banner: 'ČERNÁ A BÍLÁ JSOU ZPĚT VE VLAJCE' }],
