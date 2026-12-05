@@ -18,7 +18,7 @@ One file per level: `level1.js`, `level2.js`, ... Each exports one object. `inde
 | `number` | yes | Level number, 1-10. Must match its node in `worldmap.js`. |
 | `name` | yes | Shown on the map, the level banner and the clear screen (capitals, Czech). |
 | `map` | yes | The world as rows of text, at least 14 rows, all the same length. Legend below. |
-| `signs` | yes | One text per `s` on the map, left to right. `\n` starts a new line. |
+| `signs` | yes | One text per `s` on the map, left to right (in a level taller than wide, bottom to top). `\n` starts a new line. |
 | `touchSigns` | no | `{ index: text }` - a phone version of a sign that talks about keys. |
 | `prisms` | if the map has digits | One entry per prism digit `1`-`9`: `{ turnsOn: [groups], banner }`. |
 | `spectrum` | no | The level's colors: `[{ id, color }]`, up to 8 stripes. Each stripe is a color group. |
@@ -26,7 +26,8 @@ One file per level: `level1.js`, `level2.js`, ... Each exports one object. `inde
 | `startOn` | no | Color groups already on when the level starts, e.g. `['sky', 'earth']`. |
 | `switches` | if the map has `P` | The two color groups a tide switch flips between, e.g. `['shallow', 'deep']`. |
 | `talks` | no | Conversations: `[{ at: column, lines: [[speaker, text], ...] }]`, shown when Josepho first reaches `at`. With `row`, only once Josepho is at that row or higher (a tall level); with `dir: -1`, when reached going left (at that column or further left). `then: 'mirror'`: once it is read, the mirror scene ends the level (the Tower). |
-| `climb` | no | `true`: a level that goes up as well as across. The test bot then finds its way to the flag (left, right and up), and the checks make sure the flag can be reached from the start at all. |
+| `climb` | no | `true`: a level that goes up as well as across. The test bot then finds its way to the flag (left, right and up) - at a walk - and the checks make sure the flag can be reached from the start at all. In a level wider than tall it also glides across gorges. |
+| `wave` | no | The grey wave (level 9): `{ start, hold, path }` - see below. |
 | `freeGreylings` | no | `true` (level 5 on): a stomp frees a greyling instead of squashing it - it gets its colors back and leaves a mote. In a dark level it flies along with Josepho and lights the way ahead (up to three; they stay after Josepho dies and fly home at the flag); otherwise it runs off home. A freed greyling never comes back grey. |
 | `freeTalk` | no | Lines `[[speaker, text], ...]` shown when the first greyling of the level is freed. |
 | `pulse` | if the map has pulse ledges | The aurora's rhythm: `{ period: frames, order: [colors] }` - each color's turn lasts `period` frames. |
@@ -42,12 +43,14 @@ One file per level: `level1.js`, `level2.js`, ... Each exports one object. `inde
 | `colors` | `{ DIRT: '#hex', GRASS: '#hex', ... }` - replaces shared colors by their names in `C` (`colors.js`). |
 | `sky` | Three rows of six hex colors (pre-dawn, sunrise, morning): the level's own sky. |
 | `tree` | `'palm'` draws palms for `T` instead of round trees; `'treeAutumn'` draws trees whose leaves use the level's first three stripes (they light up while those colors are on). |
-| `background` | `'sea'`: low islands and open water behind, instead of hills; `'archive'`: a dark back wall with shelves of grey boxes; `'office'`: a grey wall with windows and filing cabinets; `'tundra'`: a night sky with aurora curtains (in the stripe colors, grey until they come back), snowy hills and a herd of reindeer that runs once a fence is gone. |
+| `background` | `'sea'`: low islands and open water behind, instead of hills; `'archive'`: a dark back wall with shelves of grey boxes; `'office'`: a grey wall with windows and filing cabinets; `'tundra'`: a night sky with aurora curtains (in the stripe colors, grey until they come back), snowy hills and a herd of reindeer that runs once a fence is gone; `'canyon'`: an evening sky over far mesas and near canyon walls, in layers of the stripe colors (they sink a little as Josepho climbs). |
 | `snow` | `true`: snow falls (and blows sideways before a gust of wind). |
 | `dark` | `true`: the level is dark except around the lights (Josepho, lit lanterns, freed greylings). Fireflies drift about for the mood (their glow does not light aura tiles). At the flag the light spreads until the dark is gone. |
 | `leaves` | `true`: leaves fall through the air, in the colors of the first three stripes. |
 | `tint` | `0`-`1`: how strongly the whole world takes on the color of the last arch Josepho passed (an arch that turns on two colors: the upper sky one, the lower sky the other, the land both mixed). `0.25` is a soft tint. |
 | `skyFlag` | Six hex colors, top to bottom: at the end of the level the sky shows them as the stripes of a flag for a few seconds. |
+| `sand` | `true`: sand drifts through the air (and blows sideways before a gust of wind), in the color of the first stripe. |
+| `dusk` | `true`: the day goes down instead of coming up - the level's `sky` rows are read as evening, golden hour and afternoon, and the sun sinks as Josepho goes on. |
 | `cameraAbove` | How far below the top of the screen (pixels) the camera keeps Josepho. A level with things under its ceiling (lamps, stamps) sets it so floor and ceiling are on screen together (level 6: 88, with the ceiling 4 rows thick). |
 
 Texts are Czech, in capitals, and always gender-neutral for Josepho (present tense, no gendered endings).
@@ -85,7 +88,7 @@ gated tiles can be walked through). The built-in groups are `sky`, `earth`, `gre
 | `}` `{` | fast sorting belt | | `c` | clerk behind a counter (decoration) |
 | `I` | ice (solid, slippery) | | `i` | icicle: hangs under an overhang, quivers, drips, falls; grows back |
 | | | | `J` | Skatulkar: a clerk with a box on its head; a stomp knocks the box off (the clerk runs away) |
-| | | | `p` | box: touch it from the side to kick it; it slides, bounces off walls and sweeps creatures away - and hurts Josepho if it runs into them (stomp it to stop it); a Discolorer it hits falls silent, and the box breaks |
+| | | | `p` | box: touch it from the side to kick it; it slides, bounces off walls and sweeps creatures away - and hurts Josepho if it runs into them (stomp it to stop it); a Discolorer it hits falls silent, and the box breaks; a Skatulka in the ground it slides over slams shut for good |
 | | | | `Z` | the mirror at the top of the Tower |
 | `E` | a fence of the Sorter's (solid until a greyling freed nearby takes it apart) | | `a` | arctic fox: white on ice, brown on the tundra; runs off |
 
@@ -219,12 +222,49 @@ Rules the level 8 build taught:
   then the first band at Josepho over solid floor, and only then bands where a grey Josepho can fall.
 - A tall level: make it one screen wide (24 tiles) and climb it in a zigzag - floors with a hole on one side, left
   and right in turns, with ledges in the hole up to the next floor; falling through drops one floor. Mark it `climb`.
-- Signs take their texts in the order they are met: left to right (by column), and in a `climb` level bottom to top.
+- Signs take their texts in the order they are met: left to right (by column), and in a level taller than wide bottom
+  to top.
 - Prisms and lanterns count only at their own height, so a floor may run right under or over one.
 - Make the second half harder than the first: in the Tower, a band as wide as the shaft (wait beside it, then climb
   quickly) and bands across the climbs (time the jumps).
 - Leave two rows clear under anything hanging over a walkway: Josepho is that tall.
 - Never put a walking creature where Josepho lands after a bridge of paint - landing and dodging at once is too much.
+
+### The grey wave (level 9)
+
+The wave is the Sorter's fear: a front that rolls after Josepho along a path. Everything it has swallowed is drawn in
+grey (the grey copies of the palette, `WAVE_GREY`) and, by the rule of the world, loses its volume: colored blocks,
+ledges and paint carry nothing. Plain earth and rock (`#`, `R`) stay. Josepho caught by it goes back to the last
+lantern.
+
+```js
+wave: {
+    start: 27,      // the wave starts when Josepho passes this column
+    hold: 180,      // frames a lit lantern holds it back
+    path: [
+        { right: 60, from: 12, speed: 0.75 },              // the front rolls in at column 12, right to column 60
+        { right: 162, speed: 0.95 },                       // (walking is 1 pixel per frame)
+        { up: 11, from: 34, cols: [163, 172], speed: 0.55 }, // then up a shaft: from row 34 to row 11
+        { right: 240, speed: 1 },                          // and on to the right from where it left off
+    ],
+},
+```
+
+A `right` step swallows everything left of its front, at every height; an `up` step everything in its columns below its
+front. The steps follow one another. When the wave reaches a lit lantern while Josepho is still near it, it stops just
+before it and breathes for `hold` frames. After a death it starts again a little behind the lantern Josepho comes back
+to. The closer it is, the louder it rumbles, the screen's edge shimmers grey when it is just off screen, and the music
+loses its voices one by one. At the flag it breaks, and the color rolls back.
+
+Rules the level 9 build taught:
+
+- Slower than walking is not a chase: the wave has to roll at nearly Josepho's walking speed (0.9-1 pixel per frame),
+  or it is soon far behind and forgotten. The test bot walks the level and fails it if the wave ever comes closer than
+  2 seconds - a walk must always be enough, running buys time for the lost shades.
+- Steps follow one another: a shaft the wave rises in is only reached when the step before it is done. End the step
+  before a shaft at the shaft's wall, and let the wave rise about as fast as Josepho climbs (0.5).
+- A lantern at the very start of a step: the wave starts again behind it on the step before (that is worked out).
+- Bridges in darker layers than the ground stand out; thin ledges in the color of the sand do not.
 
 ### Stamps and belts
 

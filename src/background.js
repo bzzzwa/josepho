@@ -2,7 +2,7 @@
 // ranges of hills that slide past at different speeds (parallax) so the flat screen feels deep.
 // Every color here is a palette slot whose meaning changes with the dawn, so nothing is recolored by hand.
 
-import { C, STRIPE0, STRIPE_SHADES } from './colors.js';
+import { C, STRIPE0, STRIPE_SHADES, WAVE_GREY } from './colors.js';
 
 const SCREEN_W = 192;
 const SCREEN_H = 108;
@@ -62,6 +62,23 @@ export class Background {
             this.mid[x] = Math.round(top);
         }
 
+        // the canyon (level 9): far mesas with flat tops, and nearer walls of the canyon
+        if (style === 'canyon') {
+            const mesaN = valueNoise(71);
+            this.mesa = new Int16Array(farLen);
+            for (let x = 0; x < farLen; x++) {
+                const v = mesaN(x, 34);
+                // flat tops and steep sides: the height comes in steps
+                this.mesa[x] = v > 0.5 ? 36 : v > 0.3 ? 48 : 60;
+            }
+            const wallN = valueNoise(83);
+            this.wall = new Int16Array(midLen);
+            for (let x = 0; x < midLen; x++) {
+                const v = wallN(x, 52) + wallN(x + 300, 15) * 0.15;
+                this.wall[x] = Math.round(v > 0.62 ? 50 : v > 0.45 ? 64 : 78);
+            }
+        }
+
         this.clouds = [
             { x: 10, y: 10, big: true, speed: 0.05 },
             { x: 120, y: 22, big: false, speed: 0.08 },
@@ -70,7 +87,15 @@ export class Background {
         ];
     }
 
-    render(gfx, camX, dawn, tick, camY = 0) {
+    /**
+     * greyX: everything left of this screen column is swallowed by the grey wave (level 9) and drawn in its greys
+     * (-1: nothing is). Only the canyon has the wave.
+     */
+    render(gfx, camX, dawn, tick, camY = 0, greyX = -1) {
+        if (this.style === 'canyon') {
+            this.renderCanyon(gfx, camX, camY, dawn, greyX);
+            return;
+        }
         // Sky bands with dithered seams.
         for (let i = 0; i < 6; i++) {
             const top = BAND_TOPS[i];
@@ -283,6 +308,91 @@ export class Background {
             for (let x = -off; x < SCREEN_W; x += 24) {
                 gfx.rect(x + ((y * 7) % 11), y, 4 + ((y >> 1) % 3), 1, C.FAR_HI);
             }
+        }
+    }
+
+    /**
+     * The canyon of level 9: an evening sky over far mesas and near canyon walls, striped in layers of the level's
+     * six earth colors, sliding with the parallax (sideways, and down as Josepho climbs). Left of greyX the grey wave
+     * has swallowed it all.
+     */
+    renderCanyon(gfx, camX, camY, dawn, greyX) {
+        // a rectangle (or dithered rows), split where the wave's grey begins
+        const span = (x, y, w, h, color, pattern = null) => {
+            const cut = Math.max(x, Math.min(x + w, greyX));
+            for (const [a, b, shift] of [
+                [x, cut, WAVE_GREY],
+                [cut, x + w, 0],
+            ]) {
+                if (b <= a) {
+                    continue;
+                }
+                gfx.shift = shift;
+                if (pattern) {
+                    for (let r = 0; r < h; r++) {
+                        gfx.ditherRow(pattern, a, y + r, b - a, color);
+                    }
+                } else {
+                    gfx.rect(a, y, b - a, h, color);
+                }
+            }
+            gfx.shift = 0;
+        };
+        for (let i = 0; i < 6; i++) {
+            const top = BAND_TOPS[i];
+            const bottom = i < 5 ? BAND_TOPS[i + 1] : SCREEN_H;
+            span(0, top, SCREEN_W, bottom - top, C.SKY0 + i);
+        }
+        for (let i = 1; i < 6; i++) {
+            const y = BAND_TOPS[i];
+            span(0, y - 2, SCREEN_W, 1, C.SKY0 + i, 'dither25');
+            span(0, y - 1, SCREEN_W, 1, C.SKY0 + i, 'dither50');
+            span(0, y, SCREEN_W, 1, C.SKY0 + i - 1, 'dither25');
+        }
+        // the sun goes down as Josepho nears the end (the canyon's day ends: `theme.dusk`)
+        const sx = 120 - Math.floor(camX * 0.01);
+        const sy = Math.round(18 + (1 - dawn) * 46);
+        for (let dy = -9; dy <= 9; dy++) {
+            const w = Math.floor(Math.sqrt(81 - dy * dy));
+            span(sx - w, sy + dy, w * 2 + 1, 1, C.SUN_GLOW, 'dither50');
+            if (Math.abs(dy) <= 6) {
+                const w2 = Math.floor(Math.sqrt(36 - dy * dy));
+                span(sx - w2, sy + dy, w2 * 2 + 1, 1, C.SUN);
+            }
+        }
+        // climbing up: the land sinks a little
+        const lift = Math.round(((this.floorCam ?? camY) - camY) * 0.12);
+        const k = Math.max(1, this.stripes ?? 1);
+        // far mesas: flat tops, steep sides, layers in the earth colors with a haze over them
+        const fo = Math.floor(camX * FAR_SPEED);
+        for (let x = 0; x < SCREEN_W; x++) {
+            const i = Math.max(0, Math.min(this.mesa.length - 1, x + fo));
+            const top = this.mesa[i] + lift;
+            gfx.shift = x < greyX ? WAVE_GREY : 0;
+            for (let y = top; y < SCREEN_H; y += 4) {
+                const band = Math.floor((y - lift) / 4);
+                const stripe = (band + 2) % k;
+                // (the light shades: far away, in the haze)
+                gfx.rect(x, y, 1, Math.min(4, SCREEN_H - y), STRIPE0 + stripe * STRIPE_SHADES + 2);
+            }
+            gfx.pixel(x, top, STRIPE0 + ((Math.floor((top - lift) / 4) + 2) % k) * STRIPE_SHADES + 3);
+            gfx.shift = 0;
+        }
+        // near canyon walls: darker layers, closer
+        const mo = Math.floor(camX * MID_SPEED);
+        for (let x = 0; x < SCREEN_W; x++) {
+            const i = Math.max(0, Math.min(this.wall.length - 1, x + mo));
+            const top = this.wall[i] + lift * 2;
+            gfx.shift = x < greyX ? WAVE_GREY : 0;
+            for (let y = Math.max(0, top); y < SCREEN_H; y += 5) {
+                const band = Math.floor((y - lift * 2) / 5);
+                const stripe = (band * 5 + 3) % k;
+                gfx.rect(x, y, 1, Math.min(5, SCREEN_H - y), STRIPE0 + stripe * STRIPE_SHADES + 1);
+            }
+            if (top >= 0 && top < SCREEN_H) {
+                gfx.pixel(x, top, STRIPE0 + ((Math.floor((top - lift * 2) / 5) * 5 + 3) % k) * STRIPE_SHADES + 2);
+            }
+            gfx.shift = 0;
         }
     }
 

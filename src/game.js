@@ -15,6 +15,7 @@
 //   save.js        remembers finished levels in the browser
 //   world.js       tiles, collisions, tile drawing
 //   actors.js      Josepho, creatures, objects
+//   wave.js        the grey wave of level 9
 //   background.js  parallax sky, sun and hills
 //   fx.js          particles and rings
 //   sound.js       synthesized sound effects and the layered music
@@ -67,9 +68,10 @@ import {
     HINT0,
     HINT_SHADES,
     hexToRgb,
-    PALETTE_SIZE,
+    PALETTE_SLOTS,
     STRIPE0,
     STRIPE_SHADES,
+    WAVE_GREY,
 } from './colors.js';
 import { fullscreen } from './fullscreen.js';
 import { Fx } from './fx.js';
@@ -81,6 +83,7 @@ import { Menu } from './menu.js';
 import { emptySave, hasProgress, loadSave, recordClear, writeSave } from './save.js';
 import { Sound } from './sound.js';
 import { TouchControls } from './touch.js';
+import { Wave } from './wave.js';
 import { Level, SUB, TILE } from './world.js';
 
 const SCREEN_W = 192;
@@ -132,10 +135,11 @@ export class Game {
 
     async init() {
         gfx.init();
-        this.paletteBuf = new Uint8Array(PALETTE_SIZE * 3);
-        this.lastBuf = new Uint8Array(PALETTE_SIZE * 3);
+        // (all 256 slots: the colors, and their grey copies for the grey wave)
+        this.paletteBuf = new Uint8Array(PALETTE_SLOTS * 3);
+        this.lastBuf = new Uint8Array(PALETTE_SLOTS * 3);
         this.scratch = new Color32(0, 0, 0, 255);
-        this.palette = BT.paletteCreate(PALETTE_SIZE);
+        this.palette = BT.paletteCreate(PALETTE_SLOTS);
         this.save = loadSave();
         this.useSpec(createPaletteSpec());
         this.resetChroma();
@@ -212,7 +216,7 @@ export class Game {
         this.chroma.sat.fill(0);
         this.satTarget.fill(0);
         this.turnOn(['spirit', ...startOn], true);
-        this.chroma.dawn = 0.06;
+        this.chroma.dawn = this.dawnAt(0);
         this.chroma.flash = 0;
         this.chroma.drain = 0;
         this.chroma.fade = 0;
@@ -228,6 +232,8 @@ export class Game {
         this.level = new Level(def);
         this.background = new Background(this.level.pw, def.theme?.background);
         this.background.stripes = (def.spectrum ?? []).length;
+        // (the camera at the bottom of the level: a background can sink as Josepho climbs from there)
+        this.background.floorCam = this.level.ph - SCREEN_H;
         this.motes = [];
         this.prisms = [];
         this.lanterns = [];
@@ -272,9 +278,10 @@ export class Game {
         this.shades = [];
         this.takenShades = new Set();
         this.greatPrism = null;
-        // signs take their texts in the order they are met: left to right - in a level that goes up, bottom to top
+        // signs take their texts in the order they are met: left to right - in a level taller than wide (a tower),
+        // bottom to top
         const signSpawns = this.level.spawns.filter((s) => s.ch === 's');
-        if (def.climb) {
+        if (this.level.h > this.level.w) {
             signSpawns.sort((a, b) => b.ty - a.ty || a.tx - b.tx);
         }
         const signOrder = new Map(signSpawns.map((s, i) => [s, i]));
@@ -340,6 +347,9 @@ export class Game {
                     }
             }
         }
+        // the grey wave (level 9): it rolls after Josepho, and lit lanterns hold it back for a while
+        this.wave = def.wave ? new Wave(def.wave, this.level, this.lanterns) : null;
+        this.level.wave = this.wave;
         this.totalShades = this.shades.length;
         this.totalMotes = this.motes.length + this.level.tiles.flat().filter((ch) => ch === '?').length;
         this.startTile = start;
@@ -363,7 +373,8 @@ export class Game {
         this.finaleTime = -1;
         this.frames = 0;
         this.deaths = 0;
-        this.sound.layers = 1;
+        // (a level that starts in full color, like the canyon of the wave, starts with all of the music)
+        this.sound.layers = def.wave ? 4 : 1;
         this.sound.musicOn = true;
         this.camX = 0;
         this.camY = 4;
@@ -767,10 +778,11 @@ export class Game {
                 l.lit = l.tx <= p.checkpoint.tx;
             }
             this.player.reset(p.checkpoint.tx * TILE + 1, (p.checkpoint.ty + 1) * TILE - 10);
+            this.resetWave();
         }
         // the sunrise is as far along as Josepho got
         const progress = this.maxX / Math.max(1, this.level.pw - SCREEN_W);
-        this.chroma.dawn = 0.06 + Math.min(1, progress) * 0.9;
+        this.chroma.dawn = this.dawnAt(progress);
         this.snapCamera();
     }
 
@@ -889,6 +901,7 @@ export class Game {
             this.updateMirrorScene();
             return;
         }
+        this.updateWave();
 
         const p = this.player;
         const prevCx = p.cx;
@@ -897,6 +910,10 @@ export class Game {
         this.landOnDrift(p);
         this.rideBelt(p);
         this.blowWind(p);
+        if (this.wave && !p.dead && this.wave.covers(p.cx, p.py + 6)) {
+            // the grey wave caught Josepho
+            this.killPlayer('wave');
+        }
         if (!p.dead) {
             this.updateArches(p, prevCx);
             this.startTalks(p);
@@ -1323,8 +1340,8 @@ export class Game {
                 }
             }
         }
-        if (this.def.theme?.snow && this.tick % 6 === 0) {
-            // the snow blows the way the wind does where Josepho is
+        if ((this.def.theme?.snow || this.def.theme?.sand) && this.tick % 6 === 0) {
+            // the snow (or the sand of the canyon) blows the way the wind does where Josepho is
             const dir = Math.sign(this.windHere(this.player)) || 1;
             const gust = this.gusting();
             this.fx.add({
@@ -1335,7 +1352,7 @@ export class Game {
                 vy: 0.4 + Math.random() * 0.3,
                 life: 300,
                 phase: Math.random() * 6,
-                color: C.WHITE,
+                color: this.def.theme.sand ? STRIPE0 + 2 : C.WHITE,
             });
         }
     }
@@ -1552,6 +1569,10 @@ export class Game {
         if (!this.paintLevel || p.dead) {
             return;
         }
+        // (a long level with only some paint, like the canyon: the ring shows only near grey paint)
+        if (this.wave && !this.paintNear(p)) {
+            return;
+        }
         const ox = p.cx - cx;
         const oy = p.bottom - 2 - cy;
         const dots = 28;
@@ -1568,6 +1589,21 @@ export class Game {
         }
     }
 
+    /** Is there paint within six tiles of Josepho? */
+    paintNear(p) {
+        const level = this.level;
+        const px = Math.floor(p.cx / TILE);
+        const py = Math.floor(p.bottom / TILE);
+        for (let ty = py - 6; ty <= py + 6; ty++) {
+            for (let tx = px - 6; tx <= px + 6; tx++) {
+                if (level.legend[level.tile(tx, ty)]?.kind === 'paint') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** The crosses of grey paint that fizzled because Josepho had no color to give it. */
     renderNoColor(cx, cy) {
         for (const f of this.fizzles) {
@@ -1579,6 +1615,55 @@ export class Game {
             gfx.pixel(x - 1, y + 1, C.GREY_LT);
             gfx.pixel(x, y, C.WHITE);
         }
+    }
+
+    /**
+     * Level 9: the grey wave. It starts when Josepho passes its start column (with a rumble and a shake), rolls on
+     * and waits at lit lanterns. The closer it is, the louder it rumbles - and the music thins out, color by color.
+     */
+    updateWave() {
+        const w = this.wave;
+        if (!w) {
+            return;
+        }
+        const p = this.player;
+        if (!w.on && !p.dead && this.finaleTime < 0 && p.cx >= w.def.start * TILE) {
+            w.start();
+            this.fx.kick(4);
+            this.sound.play('rumble', { volume: 1 });
+            this.banner = { text: 'ŠEDÁ VLNA! UTÍKEJ!', t: 0 };
+        }
+        w.update(p);
+        if (this.finaleTime >= 0) {
+            return;
+        }
+        const t = p.dead ? Number.POSITIVE_INFINITY : w.framesTo(p);
+        if (t < 300 && this.tick % 24 === 0) {
+            this.sound.play('rumble', { volume: Math.min(1, 1.1 - t / 300) });
+        }
+        // the music: all four voices while the wave is far, fewer as it comes
+        const layers = t > 360 ? 4 : t > 220 ? 3 : t > 120 ? 2 : 1;
+        if (layers !== this.sound.layers && this.tick % 30 === 0) {
+            this.sound.layers = layers;
+        }
+        if (w.holding && this.tick % 40 === 0) {
+            // held back by a lantern: it breathes
+            this.sound.play('rumble', { volume: 0.4, pitch: 0.7 });
+        }
+    }
+
+    /** After a death (or when a saved game continues): the wave starts again behind the lantern Josepho is at. */
+    resetWave() {
+        if (!this.wave) {
+            return;
+        }
+        const cp = this.checkpoint;
+        this.wave.reset(this.lanterns.find((l) => l.tx === cp.tx && l.ty === cp.ty) ?? null);
+    }
+
+    /** Is this point (pixels) swallowed by the grey wave? Things there are drawn grey. */
+    swallowed(x, y) {
+        return !!this.wave?.covers(x, y);
     }
 
     /** A sorting belt carries Josepho along while they stand on it. */
@@ -1866,6 +1951,8 @@ export class Game {
             this.player.flagWings = true;
         }
         this.greatPrism.awake = true;
+        // the grey wave breaks on the flag, and the color rolls back over everything it took
+        this.wave?.recede();
         this.player.happy = true;
         this.player.vx = 0;
         this.finaleTime = 0;
@@ -1921,13 +2008,16 @@ export class Game {
         p.deadTimer = 0;
         p.deathCause = cause;
         p.glow = false;
-        p.vy = cause === 'water' || cause === 'pit' ? 0 : -44;
+        p.vy = cause === 'water' || cause === 'pit' || cause === 'wave' ? 0 : -44;
         this.deaths++;
         this.sound.play('death');
         this.sound.musicOn = false;
         if (cause === 'water') {
             this.sound.play('splash');
             this.fx.splash(p.cx, p.py + p.h - 2);
+        } else if (cause === 'wave') {
+            // the color runs out of Josepho
+            this.fx.burst(p.cx, p.py + 5, 16, [C.GREY, C.GREY_LT, C.GHOST], 0.8);
         } else {
             this.fx.burst(p.cx, p.py + 5, 12, [C.J_BODY, C.J_LIGHT, C.SPEC0], 1.2);
         }
@@ -1950,6 +2040,7 @@ export class Game {
         this.stopTimers();
         const cp = this.checkpoint;
         this.player.reset(cp.tx * TILE + 1, (cp.ty + 1) * TILE - 10);
+        this.resetWave();
         this.spawnEnemies();
         this.petals = [];
         this.popMotes = [];
@@ -1994,6 +2085,15 @@ export class Game {
 
     // ------------------------------------------------------------------ palette
 
+    /**
+     * The light of the level at this much progress (0..1): a sunrise as Josepho goes on - or, in a level with
+     * `theme.dusk` (the canyon), the afternoon going down into the evening.
+     */
+    dawnAt(progress) {
+        const t = Math.min(1, Math.max(0, progress));
+        return this.def?.theme?.dusk ? 0.96 - t * 0.86 : 0.06 + t * 0.9;
+    }
+
     updateChroma() {
         const ch = this.chroma;
         for (let g = 0; g < ch.sat.length; g++) {
@@ -2003,7 +2103,7 @@ export class Game {
         ch.flash = Math.max(0, ch.flash - 0.03);
         if (this.state === 'play') {
             const progress = this.maxX / Math.max(1, this.level.pw - SCREEN_W);
-            const target = this.finaleTime >= 0 ? 1 : 0.06 + Math.min(1, progress) * 0.9;
+            const target = this.finaleTime >= 0 ? 1 : this.dawnAt(progress);
             ch.dawn += (target - ch.dawn) * 0.01;
         } else if (this.state === 'clear') {
             ch.dawn += (1 - ch.dawn) * 0.02;
@@ -2053,7 +2153,10 @@ export class Game {
         }
         computePalette(this.chroma, this.paletteBuf, this.spec);
         const buf = this.paletteBuf;
-        for (let slot = 1; slot < PALETTE_SIZE; slot++) {
+        for (let slot = 1; slot < PALETTE_SLOTS; slot++) {
+            if (slot === WAVE_GREY) {
+                continue; // (slot 0 + the offset: never drawn)
+            }
             const o = slot * 3;
             if (!force && buf[o] === this.lastBuf[o] && buf[o + 1] === this.lastBuf[o + 1] && buf[o + 2] === this.lastBuf[o + 2]) {
                 continue;
@@ -2120,15 +2223,22 @@ export class Game {
         const shake = this.fx.shake > 0 ? Math.round((Math.random() - 0.5) * this.fx.shake * 2) : 0;
         const cx = Math.round(this.camX) + shake;
         const cy = Math.round(this.camY);
-        this.background.render(gfx, cx, this.chroma.dawn, this.tick, cy);
+        // (what the grey wave swallowed is drawn grey: the background left of its front, and every thing in it)
+        const greyX = this.wave && this.wave.greyX >= 0 ? this.wave.greyX - cx : -1;
+        this.background.render(gfx, cx, this.chroma.dawn, this.tick, cy, greyX);
+        const grey = (x, y) => {
+            gfx.shift = this.swallowed(x, y) ? WAVE_GREY : 0;
+        };
 
         const bloom = this.level.gates.bloom;
         for (const d of this.decor) {
             // trees, and the clerks behind their counters (level 6), stand behind everything else
             if (d.ch === 'T' || d.ch === 'c') {
+                grey(d.x + 4, d.bottom - 4);
                 d.render(gfx, cx, cy, bloom, this.tick);
             }
         }
+        gfx.shift = 0;
         for (const pe of this.petals) {
             pe.render(gfx, cx, cy);
         }
@@ -2136,9 +2246,11 @@ export class Game {
             // boxes hiding in the ground: the tiles are drawn over them
             for (const e of this.enemies) {
                 if (e.behindTiles) {
+                    grey(e.px + 4, e.bottom - 4);
                     e.render(gfx, cx, cy);
                 }
             }
+            gfx.shift = 0;
         }
 
         BT.cameraSet(new Vector2i(cx, cy));
@@ -2168,15 +2280,19 @@ export class Game {
 
         for (const d of this.decor) {
             if (d.ch === 'f') {
+                grey(d.x + 4, d.bottom - 4);
                 d.render(gfx, cx, cy, bloom, this.tick);
             }
         }
         for (const s of this.signs) {
+            grey(s.x + 5, s.bottom - 4);
             s.render(gfx, cx, cy, this.tick);
         }
         for (const l of this.lanterns) {
+            grey(l.x + 3, l.bottom - 4);
             l.render(gfx, cx, cy);
         }
+        gfx.shift = 0;
         for (const a of this.arches) {
             a.render(gfx, cx, cy);
         }
@@ -2188,25 +2304,33 @@ export class Game {
         }
         this.greatPrism?.render(gfx, cx, cy, this.tick);
         for (const m of this.motes) {
+            grey(m.x + 3, m.y + 3);
             m.render(gfx, cx, cy, this.tick);
         }
         for (const sh of this.shades) {
+            grey(sh.x + 4, sh.y + 4);
             sh.render(gfx, cx, cy, this.tick);
         }
+        gfx.shift = 0;
         if (withActors) {
             for (const m of this.popMotes) {
                 m.render(gfx, cx, cy);
             }
             for (const e of this.enemies) {
+                grey(e.px + 4, e.py + 4);
                 if (e.behindTiles) {
                     e.renderFront(gfx, cx, cy);
                 } else if (e.active) {
                     e.render(gfx, cx, cy);
                 }
             }
+            gfx.shift = 0;
             this.renderColorReach(cx, cy);
             const sortColor = this.sortedAs ? HINT0 + (this.level.stripeIndex[this.sortedAs] ?? 0) * HINT_SHADES : null;
+            // (caught by the grey wave: Josepho in its greys)
+            gfx.shift = this.player.dead && this.player.deathCause === 'wave' ? WAVE_GREY : 0;
             this.player.render(gfx, cx, cy, this.tick, sortColor);
+            gfx.shift = 0;
             for (const c of this.companions) {
                 c.render(gfx, cx, cy);
             }
@@ -2221,9 +2345,58 @@ export class Game {
         this.level.renderTufts(gfx, cx);
         BT.cameraReset();
 
+        if (this.wave) {
+            this.wave.render(gfx, cx, cy, this.tick);
+            if (this.state === 'play') {
+                this.renderWaveNear(cx, cy);
+            }
+        }
         this.fx.render(gfx, cx, cy);
         if (this.def?.theme?.dark && this.state === 'play') {
             this.renderDarkness(cx, cy);
+        }
+    }
+
+    /**
+     * The grey wave close behind but not on screen yet: the edge of the screen it is coming from shimmers grey -
+     * the closer it is, the more.
+     */
+    renderWaveNear(cx, cy) {
+        const w = this.wave;
+        if (!w.on || w.cut !== Number.POSITIVE_INFINITY || this.player.dead) {
+            return;
+        }
+        const s = w.step;
+        if (s.kind === 'right') {
+            const off = cx - w.pos; // how far off the left edge (pixels)
+            if (off <= 0 || off > 160) {
+                return;
+            }
+            const k = 1 - off / 160;
+            for (let y = 0; y < SCREEN_H; y++) {
+                const n = (y * 37 + this.tick * 5) % 100;
+                if (n < k * 70) {
+                    gfx.pixel(0, y, n % 3 ? C.GREY_LT : C.WHITE);
+                }
+                if (n < k * 35) {
+                    gfx.pixel(1 + (n % 3), y, C.GREY);
+                }
+            }
+        } else {
+            const off = w.pos - (cy + SCREEN_H);
+            if (off <= 0 || off > 120 || this.player.cx < s.x0 || this.player.cx >= s.x1) {
+                return;
+            }
+            const k = 1 - off / 120;
+            for (let x = s.x0 - cx; x < s.x1 - cx; x++) {
+                const n = (x * 37 + this.tick * 5) % 100;
+                if (n < k * 70) {
+                    gfx.pixel(x, SCREEN_H - 1, n % 3 ? C.GREY_LT : C.WHITE);
+                }
+                if (n < k * 35) {
+                    gfx.pixel(x, SCREEN_H - 2 - (n % 3), C.GREY);
+                }
+            }
         }
     }
 

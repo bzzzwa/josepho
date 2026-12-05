@@ -77,7 +77,11 @@ export const C = {
     CLOUD_SOLID: 62,
     WATER_FOAM: 63,
 };
+// Slots 1-127 hold the colors above. Slots 129-255 hold the same colors gone grey - the grey wave of level 9 draws
+// what it has swallowed with them (a sprite drawn with offset WAVE_GREY shows in grey, whatever its colors).
 export const PALETTE_SIZE = 128;
+export const WAVE_GREY = 128;
+export const PALETTE_SLOTS = 256;
 
 // Level spectrum stripes: 4 shades each (dark, base, light, glow), up to 8 stripes, in slots 64-95.
 // Sprites for stripe tiles are drawn with stripe 0's slots and shifted to stripe k with palette offset 4 * k.
@@ -239,6 +243,7 @@ const WHITE_RGB = [255, 255, 255];
 const tmp = [0, 0, 0];
 const mixed = [0, 0, 0];
 const grey = [0, 0, 0];
+const waveGrey = [0, 0, 0];
 const rgb = [0, 0, 0];
 
 function shade(rgb, toward, t) {
@@ -307,7 +312,8 @@ export function createPaletteSpec({ colors = {}, sky = null, stripes = [], flags
 }
 
 /**
- * Computes all slot colors into out (a Uint8Array of PALETTE_SIZE * 3 numbers).
+ * Computes all slot colors into out (a Uint8Array of PALETTE_SIZE * 3 numbers - or PALETTE_SLOTS * 3, and then the
+ * grey copies for the wave too).
  */
 export function computePalette(state, out, spec = DEFAULT_SPEC) {
     const dawn = Math.max(0, Math.min(1, state.dawn));
@@ -368,6 +374,18 @@ export function computePalette(state, out, spec = DEFAULT_SPEC) {
         out[o] = clamp255(tmp[0] * keep);
         out[o + 1] = clamp255(tmp[1] * keep);
         out[o + 2] = clamp255(tmp[2] * keep);
+        // the same slot swallowed by the grey wave: its grey, a little flatter and darker than a color that is off
+        if (out.length >= PALETTE_SLOTS * 3) {
+            const g = (slot + WAVE_GREY) * 3;
+            const flat = lum > 0 ? (lum * 0.62 + 34) / lum : 1;
+            waveGrey[0] = lum > 0 ? grey[0] * flat : 34;
+            waveGrey[1] = lum > 0 ? grey[1] * flat : 34;
+            waveGrey[2] = lum > 0 ? grey[2] * flat : 40;
+            lerp3(tmp, waveGrey, WHITE_RGB, state.flash);
+            out[g] = clamp255(tmp[0] * keep);
+            out[g + 1] = clamp255(tmp[1] * keep);
+            out[g + 2] = clamp255(tmp[2] * keep);
+        }
     }
     return out;
 }

@@ -3,7 +3,7 @@
 // Positions of moving things are kept in "subpixels" (1/16 of a pixel) as whole numbers, so motion can be
 // smooth and slow while every drawn coordinate is still a whole pixel.
 
-import { C, HINT_SHADES, STRIPE_SHADES } from './colors.js';
+import { C, HINT_SHADES, STRIPE_SHADES, WAVE_GREY } from './colors.js';
 
 export const TILE = 8;
 export const SUB = 16;
@@ -107,6 +107,8 @@ export class Level {
         this.openFences = new Set();
         // paint tiles a Discolorer's ray turned grey ("x,y")
         this.greyed = new Set();
+        // the grey wave (level 9, set by the game): colored tiles it has swallowed lose their volume
+        this.wave = null;
         // paint that starts grey (`grey: true`): Josepho gives it its color as they come near
         for (let y = 0; y < this.h; y++) {
             for (let x = 0; x < this.w; x++) {
@@ -160,10 +162,18 @@ export class Level {
         }
     }
 
-    /** Is this map character a color-gated tile whose color is on? */
-    gatedOn(ch, kind) {
+    /**
+     * Is this map character a color-gated tile whose color is on? With a position: and not swallowed by the grey
+     * wave there.
+     */
+    gatedOn(ch, kind, tx, ty) {
         const entry = this.legend[ch];
-        return !!entry && entry.kind === kind && !!this.gates[entry.gate];
+        return !!entry && entry.kind === kind && !!this.gates[entry.gate] && !this.swallowed(tx, ty);
+    }
+
+    /** Has the grey wave swallowed this tile? (No position, or no wave: no.) */
+    swallowed(tx, ty) {
+        return tx !== undefined && !!this.wave?.coversTile(tx, ty);
     }
 
     /**
@@ -171,7 +181,7 @@ export class Level {
      * aura blocks count only while lit; without one they count as there.
      */
     isSolidTile(ch, tx, ty) {
-        if (SOLID.has(ch) || this.gatedOn(ch, 'solid') || this.legend[ch]?.kind === 'timer') {
+        if (SOLID.has(ch) || this.gatedOn(ch, 'solid', tx, ty) || this.legend[ch]?.kind === 'timer') {
             return true;
         }
         if (ch === 'E') {
@@ -202,7 +212,7 @@ export class Level {
     }
 
     isOneWay(ch, tx, ty) {
-        if (ch === '=' || this.gatedOn(ch, 'oneway')) {
+        if (ch === '=' || this.gatedOn(ch, 'oneway', tx, ty)) {
             return true;
         }
         const e = this.legend[ch];
@@ -234,7 +244,7 @@ export class Level {
 
     /** Has this paint tile volume right now: is its color back in the world, and is it not grey? */
     paintOn(e, tx, ty) {
-        return !!this.gates[e.gate] && !this.greyed.has(`${tx},${ty}`);
+        return !!this.gates[e.gate] && !this.greyed.has(`${tx},${ty}`) && !this.swallowed(tx, ty);
     }
 
     /** Has this pulse or arc ledge volume right now? */
@@ -401,9 +411,12 @@ export class Level {
                 if (bump) {
                     y -= [0, 1, 2, 3, 3, 3, 2, 1, 1][bump] ?? 0;
                 }
+                // swallowed by the grey wave: drawn in its greys
+                gfx.shift = this.swallowed(tx, ty) ? WAVE_GREY : 0;
                 this.drawTile(gfx, ch, tx, ty, x, y);
             }
         }
+        gfx.shift = 0;
     }
 
     drawTile(gfx, ch, tx, ty, x, y) {
@@ -510,7 +523,8 @@ export class Level {
             gfx.tint('backdrop', x, y, C.DIRT_DK);
         }
         // about to run out: blink between the tile and its ghost
-        const on = !!this.gates[entry.gate] && !(this.blinking.has(entry.gate) && Math.floor(this.tick / 5) % 2);
+        const gone = this.swallowed(tx, Math.floor((y + 4) / TILE));
+        const on = !!this.gates[entry.gate] && !gone && !(this.blinking.has(entry.gate) && Math.floor(this.tick / 5) % 2);
         if (entry.kind === 'paint') {
             const ty = Math.floor((y + 4) / TILE);
             const block = entry.look === 'block';
@@ -518,7 +532,7 @@ export class Level {
             if (!this.gates[entry.gate]) {
                 // its color is not back yet (black and white in the Tower, before their prism): a ghost of it
                 gfx.draw(block ? 'sBlockGhost' : 'sLedgeGhost', x, y, k * STRIPE_SHADES);
-            } else if (this.greyed.has(`${tx},${ty}`)) {
+            } else if (this.greyed.has(`${tx},${ty}`) || gone) {
                 // grey paint: no color, so no volume - drawn grey, see-through, with a dashed edge
                 if (block) {
                     for (let r = 1; r < TILE; r++) {
@@ -617,8 +631,10 @@ export class Level {
             if (this.tile(t.tx, t.ty) !== '#') {
                 continue;
             }
+            gfx.shift = this.swallowed(t.tx, t.ty) ? WAVE_GREY : 0;
             gfx.draw(`tuft${t.v}`, x, t.ty * TILE - 4);
         }
+        gfx.shift = 0;
     }
 }
 

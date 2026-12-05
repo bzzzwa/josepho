@@ -96,7 +96,8 @@ export class Player {
         const level = game.level;
         if (this.dead) {
             this.deadTimer++;
-            if (this.deathCause !== 'water' && this.deadTimer > 20) {
+            // (in water, or caught by the grey wave: Josepho stays where they are)
+            if (this.deathCause !== 'water' && this.deathCause !== 'wave' && this.deadTimer > 20) {
                 this.vy = Math.min(this.vy + 3, PHYS.maxFall);
                 this.y += this.vy;
             }
@@ -1949,7 +1950,7 @@ export class Discolorer {
  * A box (`p`): left behind by a stomped Skatulkar, or lying about. Touch a still box from the side and it is kicked:
  * it slides, bounces off walls and sweeps creatures away - and Josepho too: a sliding box hurts whoever it runs into
  * (except for a moment right after the kick). Stomp a sliding box to stop it. A Discolorer it hits falls silent for
- * good, and the box breaks.
+ * good, and the box breaks. A Skatulka in the ground it slides over slams shut for good.
  */
 export class Box {
     alive = true;
@@ -2024,6 +2025,15 @@ export class Box {
         }
         for (const e of game.enemies) {
             if (e === this || !e.alive) {
+                continue;
+            }
+            if (e instanceof Skatulka) {
+                // a Skatulka in the ground it slides over (hidden or not): its lid slams shut, for good
+                const over = e.x < this.px + this.w && e.x + e.w > this.px && Math.abs(e.bottom - (this.py + this.h)) < 4;
+                if (over && e.state !== 'flat' && e.state !== 'squash') {
+                    e.state = 'squash';
+                    game.sound.play('stomp', { pitch: 1.6, volume: 0.6 });
+                }
                 continue;
             }
             const hit = e.px < this.px + this.w + 1 && e.px + (e.w ?? 8) > this.px - 1 && e.py < this.py + this.h && e.py + (e.h ?? 8) > this.py;

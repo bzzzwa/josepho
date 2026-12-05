@@ -140,11 +140,13 @@ touch this section.
 
 - Screen 192 x 108, tiles 8 x 8, 60 FPS. Positions of moving things are integers in subpixels (16 per pixel,
   `SUB` in `world.js`); every drawn coordinate is a whole pixel.
-- The palette has 128 slots (`colors.js`). Slots 1-63 are shared world colors; every slot belongs to a color group
+- The palette has 256 slots (`colors.js`). Slots 1-63 are shared world colors; every slot belongs to a color group
   (sky, earth, green, bloom, spirit, neutral). Slots 64-127 depend on the screen: a level's spectrum stripes (each
   stripe its own group) or the world map's flags. `createPaletteSpec()` builds that arrangement; `Game.turnOn(names)`
   switches groups on. The core mechanic: a group that is off is grey, and tiles gated on it have no volume.
-  Palette slots are rewritten every frame in `Game.writePalette` - never recolor sprites by hand.
+  Slots 129-255 hold the same 127 colors gone grey: drawing with `gfx.shift = WAVE_GREY` shows anything in grey
+  (what the grey wave of level 9 has swallowed). Palette slots are rewritten every frame in `Game.writePalette` -
+  never recolor sprites by hand.
 - Levels are data in `src/levels/` (format: `src/levels/README.md`). Gated tiles come from `BUILTIN_LEGEND` in
   `world.js` (`L` green, `C` sky) and each level's `legend`. At the end of every level all groups turn on.
 - Flow: title -> story (new game) -> world map (`map.js`) -> level -> clear screen -> map. Progress is saved in

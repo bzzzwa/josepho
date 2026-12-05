@@ -7,7 +7,7 @@
 
 const W = 192;
 const H = 108;
-const PALETTE_MAX = 128;
+const PALETTE_MAX = 256;
 
 function check(...values) {
     for (const v of values) {

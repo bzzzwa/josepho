@@ -10,8 +10,9 @@ import { LEVEL5 } from './level5.js';
 import { LEVEL6 } from './level6.js';
 import { LEVEL7 } from './level7.js';
 import { LEVEL8 } from './level8.js';
+import { LEVEL9 } from './level9.js';
 
-export const LEVELS = [LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5, LEVEL6, LEVEL7, LEVEL8];
+export const LEVELS = [LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5, LEVEL6, LEVEL7, LEVEL8, LEVEL9];
 
 export function levelByNumber(number) {
     return LEVELS.find((level) => level.number === number) ?? null;
