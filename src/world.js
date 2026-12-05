@@ -37,9 +37,9 @@ export const ENTITY_CHARS = new Set([
 //         also only in its gate's turn of the rhythm), or
 //         'pole' (not a tile: a compass stone, `side` 'N' or 'S' of `pair` - see Pole in actors.js), or
 //         'paint' (a block or ledge in its gate's color that a Discolorer's ray turns grey - then it has no volume
-//         until Josepho comes near and gives the color back), or
-//         'discolor' (not a tile: a Discolorer, firing grey rays `dir` 1 (right) or -1 (left) every `rest` frames
-//         - see Discolorer in actors.js)
+//         until Josepho comes near and gives the color back; with `grey: true` it starts grey), or
+//         'discolor' (a Discolorer set in a wall or floor - its cell is solid - firing grey rays `dir` 1 (right),
+//         -1 (left), 'up' or 'down', `size` tiles thick, every `rest` frames - see Discolorer in actors.js)
 //   gate  the color group that must be on for the tile to have volume (a timer: the group it turns on)
 //   look  which art to draw: leaf, cloud, block, ledge, water
 export const BUILTIN_LEGEND = {
@@ -70,7 +70,8 @@ export class Level {
                 const ch = this.tiles[y][x];
                 if (ENTITY_CHARS.has(ch) || archChars.has(ch)) {
                     this.spawns.push({ ch, tx: x, ty: y });
-                    this.tiles[y][x] = this.fillUnder(def, x, y);
+                    // a Discolorer is set in a wall or a floor: its cell stays solid
+                    this.tiles[y][x] = def.legend?.[ch]?.kind === 'discolor' ? 'R' : this.fillUnder(def, x, y);
                 }
             }
         }
@@ -106,6 +107,15 @@ export class Level {
         this.openFences = new Set();
         // paint tiles a Discolorer's ray turned grey ("x,y")
         this.greyed = new Set();
+        // paint that starts grey (`grey: true`): Josepho gives it its color as they come near
+        for (let y = 0; y < this.h; y++) {
+            for (let x = 0; x < this.w; x++) {
+                const e = this.legend[this.tiles[y][x]];
+                if (e?.kind === 'paint' && e.grey) {
+                    this.greyed.add(`${x},${y}`);
+                }
+            }
+        }
         // tile bounce animations: key "x,y" -> frames left
         this.bumps = new Map();
         // tiles changed while playing ("x,y" -> new character), so a saved game can put them back
@@ -501,7 +511,16 @@ export class Level {
             const block = entry.look === 'block';
             const k = this.stripeIndex[entry.gate] ?? 0;
             if (this.greyed.has(`${tx},${ty}`)) {
-                gfx.draw(block ? 'sBlockGhost' : 'sLedgeGhost', x, y, k * STRIPE_SHADES);
+                // grey paint: no color, so no volume - drawn grey, see-through, with a dashed edge
+                if (block) {
+                    for (let r = 1; r < TILE; r++) {
+                        gfx.ditherRow('dither25', x, y + r, TILE, C.GREY, r);
+                    }
+                }
+                for (let c = 0; c < TILE; c += 2) {
+                    gfx.pixel(x + c, y, C.GREY);
+                    gfx.pixel(x + c + 1, y + 1, C.GREY_DK);
+                }
             } else {
                 gfx.draw(block ? 'hBlock' : 'hLedge', x, y, k * HINT_SHADES);
             }

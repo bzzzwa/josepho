@@ -1709,16 +1709,19 @@ export class Fox {
 
 // ---------------------------------------------------------------------------------------------- level 8 on
 
-// how a Discolorer behaves: `charge` frames of breathing in, in three stages (see Discolorer)
-const DISCOLOR = { rest: 150, charge: 60, fire: 14, range: 20, grey: 150 };
+// how a Discolorer behaves: `charge` frames of breathing in, in three stages (see Discolorer), `fire` frames of ray
+const DISCOLOR = { rest: 150, charge: 60, fire: 18, range: 20 };
 
 /**
- * A Discolorer (legend kind 'discolor'): a device of the Sorter's. `dir` is where it fires - 1 right, -1 left, 'up'
- * or 'down'; `rest` frames between shots; `phase` frames into the rest at the start. Before each shot it breathes in
- * for a second, louder and louder: its eye glows and it hums; grey motes are drawn into it, its ticking quickens and
- * a dotted line shows where the ray will go; then the eye flashes, the line darkens and it whines - and fires a grey
- * ray two tiles wide, as far as the first solid tile. Paint tiles in the ray go grey and lose their volume; Josepho
- * caught in it loses their color for a while (and cannot give color back). A kicked box shuts it down for good.
+ * A Discolorer (legend kind 'discolor'): a device of the Sorter's, set in a wall or a floor (its cell is solid).
+ * `dir` is where it fires - 1 right, -1 left, 'up' or 'down'; `size` how thick its ray is in tiles (1, or 2 for a
+ * shaft); `rest` frames between shots; `phase` frames into the rest at the start.
+ *
+ * Its ray is exactly the band it draws: from the device to the first solid tile, `size` tiles thick. Before each shot
+ * it breathes in for a second, louder and louder - its eye glows and it ticks; grey motes are drawn in, the ticking
+ * quickens and the band's edges show as dashes; then the eye flashes in a frame, the dashes darken and the tone
+ * rises - and the band fills with grey. For as long as it is there, paint in it goes grey (and loses its volume) and
+ * Josepho in it loses their color. A kicked box shuts it down for good.
  */
 export class Discolorer {
     alive = true;
@@ -1736,10 +1739,11 @@ export class Discolorer {
         this.dir = entry.dir ?? -1;
         this.vertical = this.dir === 'up' || this.dir === 'down';
         this.step = this.dir === 'up' || this.dir === -1 ? -1 : 1;
+        this.size = entry.size ?? 1;
         this.rest = entry.rest ?? DISCOLOR.rest;
         this.state = 'rest'; // rest | charge | fire | off
         this.timer = entry.phase ?? 0;
-        this.path = this.trace(null);
+        this.path = [];
     }
 
     get px() {
@@ -1754,35 +1758,30 @@ export class Discolorer {
         return p.px < this.x + 8 && p.px + p.w > this.x && p.py < this.y + 8 && p.bottom > this.y;
     }
 
-    /** How far its ray goes: tile steps from its own cell to the first solid tile (not paint), up to `range`. */
+    /**
+     * The ray's cells: step by step away from the device, `size` cells thick (sideways: its own row and the ones
+     * below; up or down: its own column and the ones to the right), up to the first step where every cell is solid
+     * (and not paint), at most `range` steps.
+     */
     trace(level) {
         const cells = [];
-        if (!level) {
-            return cells;
-        }
         for (let i = 1; i <= DISCOLOR.range; i++) {
-            const pair = this.vertical
-                ? [
-                      [this.tx, this.ty + i * this.step],
-                      [this.tx + 1, this.ty + i * this.step],
-                  ]
-                : [
-                      [this.tx + i * this.step, this.ty],
-                      [this.tx + i * this.step, this.ty + 1],
-                  ];
-            const blocked = pair.every(([x, y]) => {
+            const across = [...Array(this.size).keys()].map((k) =>
+                this.vertical ? [this.tx + k, this.ty + i * this.step] : [this.tx + i * this.step, this.ty + k],
+            );
+            const blocked = across.every(([x, y]) => {
                 const ch = level.tile(x, y);
                 return level.isSolidTile(ch) && level.legend[ch]?.kind !== 'paint';
             });
             if (blocked) {
                 break;
             }
-            cells.push(...pair);
+            cells.push(...across);
         }
         return cells;
     }
 
-    /** The ray's rectangle in pixels. */
+    /** The ray's band in pixels: { x0, x1, y0, y1 }. */
     rayBox() {
         if (!this.path.length) {
             return null;
@@ -1797,7 +1796,7 @@ export class Discolorer {
         };
     }
 
-    /** Does the ray cover this box (pixels)? */
+    /** Does the ray's band cover this box (pixels)? */
     inRay(px0, px1, py0, py1) {
         const r = this.rayBox();
         return !!r && px1 > r.x0 && px0 < r.x1 && py1 > r.y0 && py0 < r.y1;
@@ -1844,11 +1843,19 @@ export class Discolorer {
             if (this.timer >= DISCOLOR.charge) {
                 this.state = 'fire';
                 this.timer = 0;
-                this.shoot(game);
+                this.path = this.trace(game.level);
+                if (this.onScreen(game)) {
+                    game.sound.play('break', { pitch: 0.5 });
+                    game.sound.play('bump', { pitch: 0.3 });
+                    game.fx.kick(2);
+                }
             }
-        } else if (this.state === 'fire' && this.timer >= DISCOLOR.fire) {
-            this.state = 'rest';
-            this.timer = 0;
+        } else if (this.state === 'fire') {
+            this.burn(game);
+            if (this.timer >= DISCOLOR.fire) {
+                this.state = 'rest';
+                this.timer = 0;
+            }
         }
     }
 
@@ -1856,19 +1863,13 @@ export class Discolorer {
         return Math.abs(this.x - (game.camX + 96)) < 140 && Math.abs(this.y - (game.camY + 54)) < 100;
     }
 
-    /** The ray: paint tiles in it go grey; so does Josepho's color, if it catches them. */
-    shoot(game) {
+    /** While the ray is there: paint in its band goes grey, and Josepho in it loses their color. */
+    burn(game) {
         const level = game.level;
-        this.path = this.trace(level);
         for (const [x, y] of this.path) {
             if (level.legend[level.tile(x, y)]?.kind === 'paint') {
                 level.greyed.add(`${x},${y}`);
             }
-        }
-        if (this.onScreen(game)) {
-            game.sound.play('break', { pitch: 0.5 });
-            game.sound.play('bump', { pitch: 0.3 });
-            game.fx.kick(2);
         }
         const p = game.player;
         if (!p.dead && this.inRay(p.px, p.px + p.w, p.py, p.bottom)) {
@@ -1887,33 +1888,44 @@ export class Discolorer {
         const x = this.x - camX;
         const y = this.y - camY;
         const r = this.rayBox();
-        if (r && this.state === 'fire') {
-            // the ray
-            for (let yy = r.y0; yy < r.y1; yy++) {
-                gfx.ditherRow((yy - r.y0) % 3 ? 'dither50' : 'dither25', r.x0 - camX, yy - camY, r.x1 - r.x0, C.GREY_LT, yy);
-            }
-        } else if (r && this.stage >= 2) {
-            // where the ray will go: a dotted line, darker at the last moment
-            const color = this.stage === 3 ? C.GREY_DK : C.GREY;
-            const cx = (r.x0 + r.x1) / 2 - camX;
-            const cy = (r.y0 + r.y1) / 2 - camY;
-            const dash = Math.floor(this.timer / 2) % 4;
-            if (this.vertical) {
-                for (let yy = r.y0 + dash; yy < r.y1; yy += 4) {
-                    gfx.pixel(cx - 1, yy - camY, color);
-                    gfx.pixel(cx, yy - camY, color);
+        const stage = this.stage;
+        if (r) {
+            const bx = r.x0 - camX;
+            const by = r.y0 - camY;
+            const bw = r.x1 - r.x0;
+            const bh = r.y1 - r.y0;
+            if (this.state === 'fire') {
+                // the ray: a grey band with hard white edges - exactly where it reaches
+                for (let yy = 0; yy < bh; yy++) {
+                    gfx.ditherRow('dither50', bx, by + yy, bw, C.GREY_LT, yy + this.timer);
                 }
-            } else {
-                for (let xx = r.x0 + dash; xx < r.x1; xx += 4) {
-                    gfx.pixel(xx - camX, cy - 1, color);
-                    gfx.pixel(xx - camX, cy, color);
+                if (this.vertical) {
+                    gfx.rect(bx, by, 1, bh, C.WHITE);
+                    gfx.rect(bx + bw - 1, by, 1, bh, C.WHITE);
+                } else {
+                    gfx.rect(bx, by, bw, 1, C.WHITE);
+                    gfx.rect(bx, by + bh - 1, bw, 1, C.WHITE);
+                }
+            } else if (stage >= 2) {
+                // where the ray will be: the band's two edges, dashed - darker at the last moment
+                const color = stage === 3 ? C.INK : C.GREY;
+                const dash = Math.floor(this.timer / 2) % 4;
+                if (this.vertical) {
+                    for (let yy = dash; yy < bh; yy += 4) {
+                        gfx.rect(bx, by + yy, 1, 2, color);
+                        gfx.rect(bx + bw - 1, by + yy, 1, 2, color);
+                    }
+                } else {
+                    for (let xx = dash; xx < bw; xx += 4) {
+                        gfx.rect(bx + xx, by, 2, 1, color);
+                        gfx.rect(bx + xx, by + bh - 1, 2, 1, color);
+                    }
                 }
             }
         }
         gfx.rect(x, y, 8, 8, C.INK);
         gfx.rect(x + 1, y + 1, 6, 6, this.state === 'off' ? C.GREY_DK : C.GREY);
         // its eye: dark at rest, glowing, flickering, then flashing white
-        const stage = this.stage;
         let eye = C.GREY_DK;
         if (this.state === 'off') {
             eye = C.INK;

@@ -1,18 +1,25 @@
 // level8.js - Level 8, "Vez protikladu" (The Tower of opposites). Josepho's own level.
-// The Sorter's Tower, all black and white, rises over the tundra: one screen wide, eight floors high. Josepho climbs
-// it in a zigzag - each floor has a hole on one side, left and right in turns, with ledges in it up to the next
-// floor; whoever falls through lands one floor down. Discolorers fire grey rays: paint ledges
-// in a ray lose their color and their volume, and Josepho caught in one goes grey for a while. Josepho gives color
-// back to whatever is close around them. A Skatulkar, stomped, leaves its box behind; a kicked box slides and
-// shuts a Discolorer down for good. Black and white, which the Sorter took for its own, are stripes of Josepho's
-// flag: once the prism gives them back, black ledges carry Josepho for the first time. At the top: the mirror.
+// The Sorter's Tower, all black and white, rises over the tundra: one screen wide, eight floors high, climbed in a
+// zigzag - each floor has a hole on one side, left and right in turns, with ledges in it up to the next floor;
+// whoever falls through lands one floor down. Paint has volume only in its color: grey paint carries nothing.
+// Josepho gives color back to whatever paint is inside the ring of dots around them. Discolorers fire grey bands:
+// paint in a band goes grey, and Josepho in one loses their color - the ring goes grey and breaks, and closes again
+// as the color comes back. One floor, one thing to learn:
+//   0  grey paint gets its color back as Josepho comes near (no Discolorer)
+//   1  a Discolorer greys a bridge - its band runs under Josepho's feet, it never touches them
+//   2  the first band at Josepho, over solid floor: without color the grey ledges up stay grey - wait, or jump it
+//   3  a box: kick it at the Discolorer, and it falls silent for good
+//   4  a band up the shaft: step aside, climb after it has fired
+//   5  the prism of black and white: black ledges carry Josepho
+//   6  all of it at once
+//   7  the top: the mirror
 // The plan is in docs/pribeh.md; the shape of a level file is described in src/levels/README.md.
 //
 // Legend (this level)
-//   ,  backdrop    y  yellow paint block    u  purple paint ledge     (Discolorers turn them grey)
+//   ,  backdrop    Y  yellow paint block, grey at the start    u  purple paint ledge    v  the same, grey at the start
 //   q  black ledge    w  white ledge     (they carry Josepho once the prism gives black and white back)
-//   N  Discolorer firing right   K  Discolorer firing left   V  a fast one, firing up a shaft
-//   J  Skatulkar   p  box   Z  the mirror   z  lost shade
+//   K  Discolorer firing left   M  firing right   V  firing up a shaft, two tiles wide   Q  firing left (floor 6)
+//   p  box   Z  the mirror   z  lost shade
 // Everything else as in level1.js.
 
 /** The Tower is tall: its rows are written in runs - 'x*5' is five x, a lone character is one. */
@@ -52,59 +59,59 @@ export const LEVEL8 = {
         'R .*22 R',
         'R .*22 R',
         'R .*18 q*3 . R',
-        'R .*22 R',
         'R .*11 z .*10 R',
-        'R .*8 o . o . o .*3 w*3 .*3 R',
+        'R .*22 R',
+        'R .*16 w*3 .*3 R',
+        'R .*22 R',
+        'R .*6 l .*14 Q R',
+        'R # .*5 #*2 Y*6 #*8 R',
+        'R # .*5 #*2 ,*6 #*8 R',
+        'R .*22 R',
+        'R .*3 q*3 .*16 R',
         'R .*22 R',
         'R .*22 R',
-        'R # .*5 #*16 R',
-        'R # .*5 #*16 R',
+        'R . q*3 .*18 R',
+        'R .*7 o . o . o .*10 R',
         'R .*22 R',
-        'R .*3 u*3 .*16 R',
+        'R .*3 q*3 .*16 R',
         'R .*22 R',
-        'R .*22 R',
-        'R . u*3 .*18 R',
-        'R .*22 R',
-        'R .*22 R',
-        'R .*3 u*3 .*16 R',
-        'R .*22 R',
-        'R .*3 V .*4 J .*4 J .*8 R',
+        'R .*8 1 .*2 s .*10 R',
         'R #*16 .*5 # R',
         'R #*16 .*5 # R',
         'R .*22 R',
-        'R .*16 q*3 .*3 R',
+        'R .*16 u*3 .*3 R',
         'R .*22 R',
         'R .*22 R',
-        'R .*18 q*3 . R',
+        'R .*18 u*3 . R',
         'R .*22 R',
         'R .*10 o . o . o .*7 R',
-        'R .*16 q*3 .*3 R',
-        'R .*22 R',
-        'R .*3 l .*4 1 .*3 s .*9 R',
-        'R # .*5 #*16 R',
-        'R # .*5 #*16 R',
-        'R .*22 R',
-        'R .*3 u*3 .*16 R',
-        'R .*22 R',
-        'R .*22 R',
-        'R . u*3 .*18 R',
-        'R .*9 z .*12 R',
-        'R .*22 R',
-        'R .*3 u*3 .*15 K R',
-        'R .*8 u*3 .*11 R',
-        'R N .*21 R',
-        'R #*4 y*3 .*5 y*3 # .*5 # R',
-        'R #*4 .*11 # .*5 # R',
-        'R .*22 R',
         'R .*16 u*3 .*3 R',
         'R .*22 R',
+        'R .*7 l . s .*12 R',
+        'R # .*5 #*12 V #*3 R',
+        'R # .*5 #*16 R',
         'R .*22 R',
-        'R .*18 u*3 . R',
+        'R .*3 v*3 .*16 R',
+        'R .*22 R',
+        'R .*22 R',
+        'R . v*3 .*18 R',
+        'R .*8 z .*13 R',
+        'R .*22 R',
+        'R .*3 v*3 .*16 R',
+        'R .*22 R',
+        'R M .*11 p . s .*7 R',
+        'R #*16 .*5 # R',
+        'R #*16 .*5 # R',
+        'R .*22 R',
+        'R .*16 v*3 .*3 R',
+        'R .*22 R',
+        'R .*22 R',
+        'R .*18 v*3 . R',
         'R .*22 R',
         'R .*11 o . o . o .*6 R',
-        'R .*16 u*3 .*3 R',
+        'R .*16 v*3 .*3 R',
         'R .*22 R',
-        'R .*3 l .*2 s .*2 p .*8 V .*3 R',
+        'R .*7 l . s .*11 K R',
         'R # .*5 #*16 R',
         'R # .*5 #*16 R',
         'R .*22 R',
@@ -113,24 +120,24 @@ export const LEVEL8 = {
         'R .*22 R',
         'R . u*3 .*18 R',
         'R .*22 R',
-        'R .*10 z .*11 R',
+        'R .*9 z .*12 R',
         'R .*3 u*3 .*16 R',
         'R .*22 R',
-        'R N .*14 s .*2 l .*3 R',
-        'R #*7 u*7 #*2 .*5 # R',
-        'R #*7 .*7 #*2 .*5 # R',
+        'R .*14 s l .*6 R',
+        'R #*6 u*7 K #*2 .*5 # R',
+        'R #*6 ,*7 #*3 .*5 # R',
         'R .*22 R',
-        'R .*16 u*3 .*3 R',
+        'R .*16 v*3 .*3 R',
         'R .*22 R',
         'R .*22 R',
-        'R .*18 u*3 . R',
+        'R .*18 v*3 . R',
         'R .*22 R',
-        'R .*7 o . o . o .*10 R',
-        'R .*16 u*3 .*3 R',
+        'R .*7 o . o . o . o .*8 R',
+        'R .*16 v*3 .*3 R',
         'R .*22 R',
-        'R N . @ . s .*17 R',
-        'R #*5 y*10 #*7 R',
-        'R #*22 R',
+        'R . @ . s . s .*16 R',
+        'R #*7 Y*7 #*8 R',
+        'R #*7 ,*7 #*8 R',
         'R #*22 R',
         'R #*22 R',
     ]),
@@ -143,15 +150,17 @@ export const LEVEL8 = {
         { id: 'black', color: '#2c2c2c' },
     ],
     legend: {
-        y: { kind: 'paint', gate: 'yellow', look: 'block' },
+        Y: { kind: 'paint', gate: 'yellow', look: 'block', grey: true },
         u: { kind: 'paint', gate: 'purple', look: 'ledge' },
+        v: { kind: 'paint', gate: 'purple', look: 'ledge', grey: true },
         q: { gate: 'black', kind: 'oneway', look: 'ledge' },
         w: { gate: 'white', kind: 'oneway', look: 'ledge' },
-        // Discolorers: `dir` 1 fires right, -1 left, 'up' or 'down'; `rest` frames between shots; `phase` frames into
-        // the rest at the start
-        N: { kind: 'discolor', dir: 1, rest: 150 },
-        K: { kind: 'discolor', dir: -1, rest: 150, phase: 75 },
-        V: { kind: 'discolor', dir: 'up', rest: 80 },
+        // Discolorers: `dir` 1 fires right, -1 left, 'up' or 'down'; `size` the band's thickness in tiles; `rest`
+        // frames between shots; `phase` frames into the rest at the start
+        K: { kind: 'discolor', dir: -1, rest: 150 },
+        M: { kind: 'discolor', dir: 1, rest: 110 },
+        V: { kind: 'discolor', dir: 'up', size: 2, rest: 110 },
+        Q: { kind: 'discolor', dir: -1, rest: 150, phase: 60 },
     },
 
     startOn: ['sky', 'earth', 'green', 'bloom', 'yellow', 'purple'],
@@ -172,8 +181,8 @@ export const LEVEL8 = {
     },
 
     freeGreylings: true,
-    // a level that goes up as well as across: the test bot finds its way, and the check makes sure the flag can be
-    // reached
+    // a level that goes up as well as across: the test bot finds its way, the check makes sure the flag can be
+    // reached, and the signs are read bottom to top
     climb: true,
 
     talks: [
@@ -188,12 +197,15 @@ export const LEVEL8 = {
         },
     ],
 
-    // (signs are numbered in map order, top to bottom: here the highest comes first)
+    // in the order they are met, bottom to top
     signs: [
-        'ČERNÁ NENÍ PRÁZDNOTA. TEĎ NESE.',
-        'KOPNI DO KRABICE. A ODBARVOVAČ UMLKNE.',
-        'ODBARVOVAČ SE PŘED VÝSTŘELEM NADECHNE. PŘESKOČ JEHO PAPRSEK.',
         'TŘÍDIČOVA VĚŽ. ČERNÁ A BÍLÁ TU PATŘÍ JEMU. ZATÍM.',
+        'ŠEDÁ ŘÍMSA NENESE. PŘIJĎ K NÍ BLÍŽ: CO JE V TVÉM KRUHU, TO DOSTANE BARVU.',
+        'ODBARVOVAČ BERE ŘÍMSÁM BARVU. TY JIM JI VRACÍŠ.',
+        'PAPRSEK BERE BARVU I TOBĚ. BEZ NÍ NIC NEOBARVÍŠ. PŘESKOČ HO.',
+        'KOPNI DO KRABICE. A ODBARVOVAČ UMLKNE.',
+        'V ŠACHTĚ STŘÍLÍ VZHŮRU. USTUP STRANOU A LEZ, AŽ VYSTŘELÍ.',
+        'ČERNÁ NENÍ PRÁZDNOTA. TEĎ NESE.',
     ],
 
     prisms: [{ turnsOn: ['black', 'white'], banner: 'ČERNÁ A BÍLÁ JSOU ZPĚT VE VLAJCE' }],

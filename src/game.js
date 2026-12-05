@@ -90,6 +90,9 @@ const TIDE_SPEED = 0.15; // a tide switch recolors almost at once
 const TIMER_WARN = 90; // the last frames of a timer color: its tiles blink and a clock ticks
 // light for aura tiles and against the dark (radius in pixels)
 const LIGHT = { josepho: 32, lantern: 30, greyling: 20, companion: 24, soft: 8 };
+// level 8: how far Josepho gives color back to grey paint (pixels from their feet), and for how long a ray takes it
+const COLOR_REACH = 24;
+const NO_COLOR = 150;
 // at most this many freed greylings fly along with Josepho in a dark level
 const MAX_COMPANIONS = 3;
 // how far below the top of the screen the camera keeps Josepho: more room above in taller levels, for
@@ -238,6 +241,8 @@ export class Game {
         this.mirror = null; // the mirror at the top of the Tower (level 8)
         this.fizzles = []; // grey paint that could not take color from a grey Josepho: small crosses, fading
         this.hinted = new Set(); // one-time hints shown in this level
+        // a level with paint (level 8): Josepho's color reaches around them, and the reach is drawn
+        this.paintLevel = Object.values(def.legend ?? {}).some((e) => e.kind === 'paint');
         this.offDiscolorers = new Set(); // Discolorers a kicked box shut down ("x,y"): they stay off
         this.foxes = [];
         this.pulseT = 0; // the aurora's rhythm (level 7)
@@ -266,7 +271,12 @@ export class Game {
         this.shades = [];
         this.takenShades = new Set();
         this.greatPrism = null;
-        let signIndex = 0;
+        // signs take their texts in the order they are met: left to right - in a level that goes up, bottom to top
+        const signSpawns = this.level.spawns.filter((s) => s.ch === 's');
+        if (def.climb) {
+            signSpawns.sort((a, b) => b.ty - a.ty || a.tx - b.tx);
+        }
+        const signOrder = new Map(signSpawns.map((s, i) => [s, i]));
         let start = { tx: 3, ty: 10 };
         for (const s of this.level.spawns) {
             switch (s.ch) {
@@ -297,7 +307,7 @@ export class Game {
                     this.lanterns.push(new Lantern(s.tx, s.ty));
                     break;
                 case 's':
-                    this.signs.push(new Sign(s.tx, s.ty, signIndex++));
+                    this.signs.push(new Sign(s.tx, s.ty, signOrder.get(s)));
                     break;
                 case 'b':
                     this.bells.push(new Bell(s.tx, s.ty));
@@ -406,7 +416,8 @@ export class Game {
             right: k('ArrowRight', 'KeyD') || b(BT.BTN_RIGHT) || t.right,
             down: k('ArrowDown', 'KeyS') || b(BT.BTN_DOWN),
             jump: k('Space', 'KeyZ', 'KeyK', 'ArrowUp', 'KeyW') || b(BT.BTN_A) || b(BT.BTN_UP) || t.jump,
-            run: k('ShiftLeft', 'ShiftRight', 'KeyX', 'KeyJ', 'ControlLeft', 'ControlRight') || b(BT.BTN_B) || b(BT.BTN_X) || t.run,
+            // (not Ctrl: Ctrl+W - W being a jump key - closes the browser tab, and no page can stop that)
+            run: k('ShiftLeft', 'ShiftRight', 'KeyX', 'KeyJ') || b(BT.BTN_B) || b(BT.BTN_X) || t.run,
             start: k('Enter', 'Escape', 'KeyP') || b(BT.BTN_START),
         };
         // menu input: its own keys, because Up is also a jump key during play
@@ -1435,7 +1446,7 @@ export class Game {
                 let fizzled = false;
                 for (const key of level.greyed) {
                     const [tx, ty] = key.split(',').map(Number);
-                    if (Math.hypot(tx * TILE + 4 - p.cx, ty * TILE + 4 - (p.bottom - 2)) <= 24) {
+                    if (Math.hypot(tx * TILE + 4 - p.cx, ty * TILE + 4 - (p.bottom - 2)) <= COLOR_REACH) {
                         this.fx.add({ kind: 'px', x: tx * TILE + 2, y: ty * TILE + 2, vx: -0.3, vy: -0.5, life: 16, color: C.GREY_LT });
                         this.fx.add({ kind: 'px', x: tx * TILE + 6, y: ty * TILE + 2, vx: 0.3, vy: -0.5, life: 16, color: C.GREY_LT });
                         this.fizzles.push({ x: tx * TILE + 4, y: ty * TILE + 3, t: 12 });
@@ -1459,7 +1470,7 @@ export class Game {
             for (let ty = Math.floor(fy / TILE) - 3; ty <= Math.floor(fy / TILE) + 3; ty++) {
                 for (let tx = Math.floor(fx / TILE) - 3; tx <= Math.floor(fx / TILE) + 3; tx++) {
                     const key = `${tx},${ty}`;
-                    if (level.greyed.has(key) && Math.hypot(tx * TILE + 4 - fx, ty * TILE + 4 - fy) <= 24) {
+                    if (level.greyed.has(key) && Math.hypot(tx * TILE + 4 - fx, ty * TILE + 4 - fy) <= COLOR_REACH) {
                         level.greyed.delete(key);
                         this.fx.burst(tx * TILE + 4, ty * TILE + 3, 3, [C.SPEC0, C.SPEC0 + 2, C.SPEC0 + 4], 0.6);
                     }
@@ -1476,7 +1487,11 @@ export class Game {
     /** A Discolorer's ray caught Josepho: their color is gone for a while (the first time, the game says so). */
     loseColor() {
         const p = this.player;
-        p.greyT = 150;
+        const fresh = !(p.greyT > 0);
+        p.greyT = NO_COLOR;
+        if (!fresh) {
+            return; // still in the ray: the time starts over, nothing more
+        }
         this.fx.burst(p.cx, p.py + 4, 12, [C.GREY, C.GREY_LT, C.GREY_DK], 1.2);
         this.sound.play('bump', { pitch: 0.5 });
         if (!this.hinted.has('ray')) {
@@ -1486,11 +1501,33 @@ export class Game {
     }
 
     /**
-     * Josepho without color: a grey drop over their head with the time left as a shrinking bar, and the crosses of
-     * grey paint that fizzled.
+     * In a level with paint: the reach of Josepho's color, drawn as a ring of dots around their feet - whatever paint
+     * is inside it gets its color back. When a ray takes Josepho's color the ring goes grey and breaks; it closes again,
+     * dot by dot, as the color comes back (so it shows the time left), and lights up when it is whole.
      */
-    renderNoColor(cx, cy) {
+    renderColorReach(cx, cy) {
         const p = this.player;
+        if (!this.paintLevel || p.dead) {
+            return;
+        }
+        const ox = p.cx - cx;
+        const oy = p.bottom - 2 - cy;
+        const dots = 28;
+        const grey = p.greyT > 0;
+        // without color: only the part of the ring that has come back so far
+        const shown = grey ? Math.floor(dots * (1 - p.greyT / NO_COLOR)) : dots;
+        const turn = this.tick * 0.01;
+        for (let i = 0; i < shown; i++) {
+            const a = turn + (i / dots) * Math.PI * 2 - Math.PI / 2;
+            const x = Math.round(ox + Math.cos(a) * COLOR_REACH);
+            const y = Math.round(oy + Math.sin(a) * COLOR_REACH);
+            const color = grey ? C.GREY : (i + Math.floor(this.tick / 4)) % 7 === 0 ? C.WHITE : C.MOTE;
+            gfx.pixel(x, y, color);
+        }
+    }
+
+    /** The crosses of grey paint that fizzled because Josepho had no color to give it. */
+    renderNoColor(cx, cy) {
         for (const f of this.fizzles) {
             const x = f.x - cx;
             const y = f.y - cy;
@@ -1500,21 +1537,6 @@ export class Game {
             gfx.pixel(x - 1, y + 1, C.GREY_LT);
             gfx.pixel(x, y, C.WHITE);
         }
-        if (!(p.greyT > 0) || p.dead) {
-            return;
-        }
-        const x = Math.round(p.cx) - cx;
-        const y = p.py - cy - 9;
-        // the drop
-        gfx.pixel(x, y, C.GREY_LT);
-        gfx.rect(x - 1, y + 1, 3, 2, C.GREY);
-        gfx.rect(x - 2, y + 3, 5, 2, C.GREY);
-        gfx.rect(x - 1, y + 5, 3, 1, C.GREY_DK);
-        gfx.pixel(x - 1, y + 2, C.WHITE);
-        // the time left
-        const w = Math.ceil((p.greyT / 150) * 10);
-        gfx.rect(x - 5, y + 7, 10, 1, C.INK);
-        gfx.rect(x - 5, y + 7, w, 1, C.GREY_LT);
     }
 
     /** A sorting belt carries Josepho along while they stand on it. */
@@ -2130,6 +2152,7 @@ export class Game {
                     e.render(gfx, cx, cy);
                 }
             }
+            this.renderColorReach(cx, cy);
             const sortColor = this.sortedAs ? HINT0 + (this.level.stripeIndex[this.sortedAs] ?? 0) * HINT_SHADES : null;
             this.player.render(gfx, cx, cy, this.tick, sortColor);
             for (const c of this.companions) {

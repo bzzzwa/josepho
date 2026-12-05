@@ -193,24 +193,33 @@ Rules the level 7 build taught:
 
 ### Discolorers and paint (level 8)
 
-A paint tile (`kind: 'paint'`, `look: 'block'` or `'ledge'`, `gate` = its color) is solid in its color - until a
-Discolorer's ray turns it grey: then it has no volume, until Josepho comes within 3 tiles and gives the color back.
-A Discolorer (`kind: 'discolor'`, `dir` 1 to fire right, -1 left, `'up'` or `'down'`; `rest` frames between shots,
-`phase` frames into the rest at the start) breathes in for a second, louder and louder: its eye glows and it ticks;
-grey motes are drawn into it, the ticking quickens and a dotted line shows the ray's way; then its eye flashes in a
-frame and the tone rises - and it fires a grey ray two tiles wide (sideways: its own row and the one below; up or
-down: its own column and the one to the right), as far as the first solid tile. Josepho caught in it loses their
-color for two and a half seconds - a grey drop over their head shows the time left - and cannot give color back:
-grey paint near them fizzles, and the paint under them is grey too. Jump a sideways ray; step out of a shaft's ray
-and climb after it has fired. A box kicked into a Discolorer shuts it down for good (also after Josepho dies).
+A paint tile (`kind: 'paint'`, `look: 'block'` or `'ledge'`, `gate` = its color) is solid in its color. Grey, it has
+no volume - it is drawn grey and see-through, with a dashed edge. With `grey: true` it starts grey. Josepho gives the
+color back to whatever paint is inside the ring of dots around their feet (3 tiles).
+
+A Discolorer (`kind: 'discolor'`) is set in a wall or a floor - its cell is solid, Josepho can walk over it. `dir` is
+where it fires: 1 right, -1 left, `'up'` or `'down'`; `size` how thick its band is in tiles (1, or 2 for a shaft);
+`rest` frames between shots; `phase` frames into the rest at the start. Before each shot it breathes in for a
+second, louder and louder: its eye glows and it ticks; grey motes are drawn in, the ticking quickens and the edges
+of its band show as dashes; then its eye flashes in a frame, the dashes darken and the tone rises - and the band
+fills with grey, from the device to the first solid tile. The band is exactly what it hits, for as long as it is
+there: paint in it goes grey, and Josepho in it loses their color for two and a half seconds - the ring goes grey and
+breaks, and closes again dot by dot as the color comes back. Without color Josepho cannot give it to paint: grey
+paint near them fizzles with small crosses. A box kicked into a Discolorer shuts it down for good (also after
+Josepho dies).
+
+A band along a floor, in the row of a bridge, runs under Josepho's feet: it greys the bridge but never touches them,
+and the paint right under them gets its color back at once. A band one row higher - at body height - catches them.
 
 Rules the level 8 build taught:
 
+- Teach one thing per floor, and start without the danger: grey paint first, then a band that only greys paint,
+  then the first band at Josepho over solid floor, and only then bands where a grey Josepho can fall.
 - A tall level: make it one screen wide (24 tiles) and climb it in a zigzag - floors with a hole on one side, left
   and right in turns, with ledges in the hole up to the next floor; falling through drops one floor. Mark it `climb`.
-- Signs are numbered in map order, top to bottom: in a tall level the highest sign is the first.
-- Leave two rows clear under anything hanging over a walkway (a Discolorer's pillar): Josepho is that tall.
-- Never put a walking creature where Josepho lands after a ray bridge - landing and dodging at once is too much.
+- Signs take their texts in the order they are met: left to right (by column), and in a `climb` level bottom to top.
+- Leave two rows clear under anything hanging over a walkway: Josepho is that tall.
+- Never put a walking creature where Josepho lands after a bridge of paint - landing and dodging at once is too much.
 
 ### Stamps and belts
 

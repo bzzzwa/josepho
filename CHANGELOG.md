@@ -9,27 +9,34 @@ All notable changes to Josepho are listed here. Versions follow [Semantic Versio
 - Level 8 "Vez protikladu" (The Tower of opposites), Josepho's own level, in the colors of the nonbinary flag:
   the first truly vertical level - one screen wide and eight floors high, climbed in a zigzag: each floor has a hole
   on one side, left and right in turns, with ledges in it up to the next floor; whoever falls through lands one
-  floor down. Discolorers fire grey rays sideways, or up a shaft. Before each shot one breathes in for a second,
-  louder and louder: its eye glows and it ticks; grey motes are drawn in, the ticking quickens and a dotted line
-  shows the ray's way; then the eye flashes in a frame and the tone rises - and the ray comes, with a crash. Paint
-  ledges in a ray lose their color and their volume. Josepho caught in one loses their color for a while: a grey drop
-  over their head shows the time left, grey drips fall from them, grey paint near them fizzles with small crosses -
-  and the first time, the game says why ("PAPRSEK TI VZAL BARVU", "BEZ BARVY RIMSU NEOBARVIS"); then the color comes
-  back in a rainbow. Josepho gives color back to whatever is within 3 tiles. Skatulkari walk about with boxes on
-  their heads; a stomp knocks the box off, and a kicked box slides, bounces and shuts a Discolorer down for good.
-  The prism gives black and white back to the flag - black ledges carry Josepho for the first time. At the top, the
-  mirror shows Josepho split in two, black and white; the Sorter stumbles over its own words ("JSI ZTRACENY.
-  ZTRACENA. ZTRACENE..."), Josepho answers "NIKAM SE NEZTRACIM. JSEM TADY.", and when the flag unfurls the
-  reflection comes together.
+  floor down. Paint has volume only in its color; grey paint is drawn grey and see-through. Josepho gives color
+  back to whatever paint is inside the ring of dots around their feet. Discolorers, set in walls and floors, fire
+  grey bands - sideways, or up a shaft. Before each shot one breathes in for a second, louder and louder: its eye
+  glows and it ticks; grey motes are drawn in, the ticking quickens and the band's edges show as dashes; then the eye
+  flashes and the tone rises - and the band fills with grey, with a crash. The band is exactly what it hits, for as
+  long as it is there: paint in it goes grey, and Josepho in it loses their color - the ring goes grey and breaks,
+  and closes again as the color comes back; without color, grey paint near Josepho fizzles. The first time, the game
+  says why ("PAPRSEK TI VZAL BARVU", "BEZ BARVY RIMSU NEOBARVIS"). One floor, one thing to learn: grey paint
+  coming back to color as Josepho comes near; a band that only greys a bridge under Josepho's feet; the first band
+  at Josepho, over solid floor; a box kicked at a Discolorer, which falls silent for good; a band up a shaft; the
+  prism that gives black and white back to the flag - black ledges carry Josepho for the first time; all of it at
+  once; and at the top the mirror, showing Josepho split in two, black and white. The Sorter stumbles over its own
+  words ("JSI ZTRACENY. ZTRACENA. ZTRACENE..."), Josepho answers "NIKAM SE NEZTRACIM. JSEM TADY.", and when the
+  flag unfurls the reflection comes together.
+- Skatulkari - the Sorter's clerks with boxes on their heads (a stomp knocks the box off, the box can be kicked) -
+  are in the game, waiting for level 9.
 - Wings of light in the colors of Josepho's flag when fluttering, from the Tower on.
 - A background for the Tower: a pale wall, black-framed windows onto the night, a checkered frieze.
 - Talks can have a `row`, for tall levels. Levels marked `climb` get a check that the flag can be reached at all.
 
 ### Changed
 
+- Running no longer takes Ctrl: Ctrl+W - W being a jump key - closes the browser tab, and no page can stop that.
+  X, J and Shift run.
+- In a level that goes up (`climb`), signs take their texts bottom to top - in the order they are met.
 - The level bot finds its way in climbing levels: from the ground it can stand on it works out which ledge can be
   reached from which and follows the shortest way to the flag - left, right and up - again after every fall. It
-  jumps a Discolorer's ray, steps out of a shaft's ray and climbs after it has fired, and lets grey paint take its
+  jumps a Discolorer's band, steps out of a shaft's band and climbs after it has fired, and lets grey paint take its
   color back before jumping to it.
 
 ### Fixed

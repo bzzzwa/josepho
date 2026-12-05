@@ -29,7 +29,7 @@ A web address like `http://localhost:5173` appears. Open it in your browser to p
 | Action | Keys |
 | --- | --- |
 | Walk | Arrow keys or A / D |
-| Run | X or J (hold) - Shift and Ctrl work too |
+| Run | X or J (hold) - Shift works too |
 | Jump | Z, K, Space, Up or W - hold for a higher jump |
 | Flutter | press jump again in the air and hold it - Josepho glides |
 | Drop through a plank | Down + jump |
