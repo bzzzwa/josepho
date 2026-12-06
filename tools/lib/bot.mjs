@@ -138,7 +138,7 @@ function greyNear(level, p) {
 function rayComing(game, p) {
     return game.enemies.some(
         (e) =>
-            e.rest !== undefined &&
+            typeof e.inRay === 'function' &&
             e.state === 'charge' &&
             e.timer >= 26 &&
             p.bottom > e.y &&
@@ -527,8 +527,11 @@ export function runBot(game, { maxFrames = 60 * 60 * 6 } = {}) {
  * The ground Josepho can stand on, as flat segments { row, x0, x1, solid } (tiles), and which segment can be
  * reached from which: a jump up to 4 rows, across a gap of a few tiles, or any drop. Gated, light and paint tiles
  * count as there. Used by the climbing bot (and the reachability check) for levels that go up as well as across.
+ * In a level wider than tall (the canyon) a jump may also glide - with the wings - across a gap of up to 11 tiles to
+ * ground at the same height or lower; edges like that are marked in `glides`.
  */
 export function standGraph(level) {
+    const glide = level.w > level.h;
     const stand = (x, y) => {
         const ch = level.tile(x, y);
         // (a gated tile whose color is not back yet counts too: the way to its prism comes first)
@@ -549,6 +552,7 @@ export function standGraph(level) {
         }
     }
     const edges = segs.map(() => []);
+    const glides = new Set();
     segs.forEach((a, i) => {
         segs.forEach((b, j) => {
             if (i === j) {
@@ -557,8 +561,38 @@ export function standGraph(level) {
             const rise = a.row - b.row; // up is positive
             const gap = Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1) - 1);
             const overlap = Math.min(a.x1, b.x1) >= Math.max(a.x0, b.x0);
+            // (a glide only over open air: nothing solid in the gap, from a jump's height above down to the landing)
+            const open = () => {
+                const left = Math.min(a.x1, b.x1) + 1;
+                const right = Math.max(a.x0, b.x0) - 1;
+                for (let x = left; x <= right; x++) {
+                    for (let y = a.row - 5; y <= b.row; y++) {
+                        if (solidAt(x, y)) {
+                            return false;
+                        }
+                    }
+                }
+                return true;
+            };
+            if (glide && rise <= 0 && gap > 6 && gap <= 11 && open()) {
+                glides.add(`${i},${j}`);
+                edges[i].push(j);
+                return;
+            }
             if (rise > 4 || (rise > 0 && gap > 4 - Math.floor(rise / 2)) || (rise <= 0 && gap > 6)) {
                 return;
+            }
+            // a drop is walked off the edge: not with a wall in the way (the steps of a mesa, say)
+            if (rise < 0 && gap > 0) {
+                const left = Math.min(a.x1, b.x1) + 1;
+                const right = Math.max(a.x0, b.x0) - 1;
+                for (let x = left; x <= right; x++) {
+                    for (let y = a.row - 2; y < b.row; y++) {
+                        if (solidAt(x, y)) {
+                            return;
+                        }
+                    }
+                }
             }
             // a solid block right above cannot be jumped up through: only from beside it
             if (rise > 0 && overlap && b.solid && a.x0 >= b.x0 && a.x1 <= b.x1) {
@@ -567,18 +601,18 @@ export function standGraph(level) {
             edges[i].push(j);
         });
     });
-    return { segs, edges };
+    return { segs, edges, glides, glide };
 }
 
 /** The segment Josepho stands on (or the nearest one under them). */
-function segmentAt(graph, cx, bottom) {
+export function segmentAt(graph, cx, bottom) {
     const tx = Math.floor(cx / 8);
     const row = Math.round(bottom / 8);
     return graph.segs.findIndex((s) => s.row === row && tx >= s.x0 - 1 && tx <= s.x1 + 1);
 }
 
 /** The shortest way from segment `from` to one of `goals` (a list of segment indices), or null. */
-function route(graph, from, goals) {
+export function route(graph, from, goals) {
     const prev = new Map([[from, -1]]);
     const queue = [from];
     while (queue.length) {
@@ -618,10 +652,14 @@ function runClimbBot(game, { maxFrames }) {
     let lastSeg = -2;
     let idle = 0;
     let lastPos = '';
+    let gliding = false; // in the air on a glide across a gorge: open the wings once falling
+    let heldJump = false; // jump was held last frame
+    // the grey wave (level 9): the least time it ever had left to reach Josepho, had they stood still (frames)
+    let reserve = Number.POSITIVE_INFINITY;
 
     for (let f = 0; f < maxFrames; f++) {
         if (game.state === 'clear') {
-            return { cleared: true, frames: f, deaths, stuckAt: null };
+            return { cleared: true, frames: f, deaths, stuckAt: null, reserve };
         }
         if (game.state !== 'play') {
             step(game);
@@ -633,6 +671,12 @@ function runClimbBot(game, { maxFrames }) {
         }
         const p = game.player;
         const keys = [];
+        if (game.wave && !p.dead && game.finaleTime < 0) {
+            reserve = Math.min(reserve, game.wave.framesTo(p));
+        }
+        if (p.onGround) {
+            gliding = false;
+        }
         if (p.onGround && hold === 0) {
             const here = segmentAt(graph, p.cx, p.bottom);
             if (here >= 0 && (here !== lastSeg || !path)) {
@@ -662,7 +706,12 @@ function runClimbBot(game, { maxFrames }) {
                         takeoff = dir > 0 ? (cur.x1 + 1) * 8 + 2 : cur.x0 * 8 - 2;
                     }
                 }
-                const d = takeoff - p.cx;
+                // across a gorge - or, in a level that glides, down across a gap of 3 tiles or more: jump and glide
+                const gapW = Math.max(next.x0, cur.x0) - Math.min(next.x1, cur.x1) - 1;
+                const glideEdge = graph.glides.has(`${path[0]},${path[1]}`) || (graph.glide && rise < 0 && gapW >= 3);
+                // (walking off an edge down to the next step: once past the take-off point, just walk on)
+                const walkOff = rise < 0 && !overlap && !glideEdge && (p.cx - takeoff) * dir > 0;
+                const d = walkOff ? 0 : takeoff - p.cx;
                 const landing = [...Array(next.x1 - next.x0 + 1).keys()].map((k) => `${next.x0 + k},${next.row}`);
                 const greyLanding = landing.some((k) => level.greyed.has(k));
                 // a shaft's band about to fire where Josepho stands on firm floor: step out of it, to the side. (On a
@@ -685,7 +734,7 @@ function runClimbBot(game, { maxFrames }) {
                 const bottom = Math.max(cur.row, next.row) * 8 - 1;
                 const across = game.enemies.some(
                     (e) =>
-                        e.rest !== undefined &&
+                        typeof e.inRay === 'function' &&
                         !e.vertical &&
                         e.state !== 'off' &&
                         (e.state === 'charge' || e.state === 'fire' || e.timer > e.rest - 40) &&
@@ -698,14 +747,25 @@ function runClimbBot(game, { maxFrames }) {
                         ((e.state === 'walk' && Math.sign(e.px - p.px) === (Math.sign(d) || dir) && Math.abs(e.px - p.px) < 20) ||
                             // a sliding box coming at Josepho
                             (e.state === 'slide' && Math.sign(e.vx) === Math.sign(p.px - e.px) && Math.abs(e.px - p.px) < 28)),
-                );
+                ) ??
+                    // a Skatulka in the ground just ahead (unless shut for good): jump over it
+                    game.enemies.find(
+                        (e) =>
+                            e.behindTiles &&
+                            e.state !== 'flat' &&
+                            e.state !== 'squash' &&
+                            Math.abs(e.bottom - p.bottom) < 6 &&
+                            Math.sign(e.px + 5 - p.cx) === (Math.sign(d) || dir) &&
+                            Math.abs(e.px + 5 - p.cx) < 22,
+                    );
                 if (inShaftRay) {
                     keys.push(p.cx >= inShaftRay.x + 8 ? RIGHT : LEFT);
                 } else if (ray) {
                     hold = 14; // jump straight up over the ray
                     dir = 0;
                 } else if (creature && (Math.abs(d) > 6 || creature.state === 'slide')) {
-                    hold = 12;
+                    // (a tall one, a clerk with its box: a higher jump - it comes down on top of it)
+                    hold = (creature.h ?? 8) > 10 ? 16 : 12;
                     dir = Math.sign(d);
                 } else if (Math.abs(d) > 3 && !shaftRay) {
                     keys.push(d > 0 ? RIGHT : LEFT);
@@ -713,10 +773,15 @@ function runClimbBot(game, { maxFrames }) {
                     // a shaft's ray is due on the way: wait
                 } else if ((greyLanding && (p.greyT > 0 || f % 4 !== 0)) || shaftRay || (across && rise !== 0)) {
                     // wait: the landing is grey (it takes its color back as Josepho waits nearby), or a ray is due
+                } else if (glideEdge) {
+                    // across a gorge: a full jump, and the wings once falling
+                    hold = rise < 0 ? 12 : 16;
+                    gliding = true;
                 } else if (rise < 0 && overlap === false) {
                     keys.push(dir > 0 ? RIGHT : LEFT);
                 } else if (rise <= 0 && !overlap) {
-                    hold = rise === 0 ? 8 : 4;
+                    // (a wider gap: a longer jump)
+                    hold = rise === 0 ? (gapW >= 3 ? 14 : 8) : 4;
                 } else if (rise < 0) {
                     keys.push(dir > 0 ? RIGHT : LEFT);
                 } else if (dir === 0 && Math.abs(p.vx) > 4) {
@@ -726,6 +791,9 @@ function runClimbBot(game, { maxFrames }) {
                 }
             }
         } else if (!p.onGround) {
+            if (gliding && p.vy > 0 && hold === 0) {
+                keys.push(JUMP); // (a fresh press after the jump: the wings open, and carry while held)
+            }
             // in the air: steer toward the next segment (when there is one)
             const next = path && path.length > 1 ? graph.segs[path[1]] : null;
             if (next) {
@@ -740,7 +808,9 @@ function runClimbBot(game, { maxFrames }) {
                 }
             }
         }
-        if (hold > 0) {
+        if (hold > 0 && p.onGround && heldJump) {
+            // (still holding jump from a glide when landing: let go for a frame, or the new jump never starts)
+        } else if (hold > 0) {
             keys.push(JUMP);
             if (dir > 0) {
                 keys.push(RIGHT);
@@ -749,6 +819,7 @@ function runClimbBot(game, { maxFrames }) {
             }
             hold--;
         }
+        heldJump = keys.includes(JUMP);
         const deadBefore = p.dead;
         step(game, keys);
         if (!deadBefore && game.player.dead) {
@@ -760,14 +831,14 @@ function runClimbBot(game, { maxFrames }) {
         idle = pos === lastPos ? idle + 1 : 0;
         lastPos = pos;
         if (idle > 900) {
-            return { cleared: false, frames: f, deaths, stuckAt: { x: Math.floor(p.px / 8), y: Math.floor(p.py / 8) } };
+            return { cleared: false, frames: f, deaths, stuckAt: { x: Math.floor(p.px / 8), y: Math.floor(p.py / 8) }, reserve };
         }
     }
     const p = game.player;
-    return { cleared: false, frames: maxFrames, deaths, stuckAt: { x: Math.floor(p.px / 8), y: Math.floor(p.py / 8) } };
+    return { cleared: false, frames: maxFrames, deaths, stuckAt: { x: Math.floor(p.px / 8), y: Math.floor(p.py / 8) }, reserve };
 }
 
 /** A sideways Discolorer about to fire along Josepho's row (in its last stage): jump. */
 function rayAhead(game, p) {
-    return game.enemies.some((e) => e.rest !== undefined && !e.vertical && e.stage === 3 && e.inRay(p.px, p.px + p.w, p.py, p.bottom));
+    return game.enemies.some((e) => typeof e.inRay === 'function' && !e.vertical && e.stage === 3 && e.inRay(p.px, p.px + p.w, p.py, p.bottom));
 }

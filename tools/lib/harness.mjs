@@ -73,4 +73,11 @@ export function screenshot(path, scale = 3) {
     writePng(path, W, H, screenRgb(), scale);
 }
 
+/** Draws one frame with `draw` (like the engine: everything queued is put on the screen at the end). */
+export function drawFrame(draw) {
+    beginFrame();
+    draw();
+    endFrame();
+}
+
 export { BT, stats, W as SCREEN_W, H as SCREEN_H };

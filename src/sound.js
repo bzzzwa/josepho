@@ -53,6 +53,8 @@ export class Sound {
             spring: { waveform: 'square', frequency: 200, duration: 0.3, pitchSweep: { toFrequency: 900 }, vibrato: { rate: 20, depth: 25 }, dutyCycle: 0.25, volume: 0.3, envelope: env(0, 0.05, 0.6, 0.15), seed: 13 },
             lantern: { waveform: 'sine', frequency: 784, duration: 0.6, vibrato: { rate: 6, depth: 6 }, volume: 0.35, envelope: env(0.01, 0.15, 0.5, 0.35), seed: 14 },
             text: { waveform: 'square', frequency: 1200, duration: 0.025, dutyCycle: 0.25, volume: 0.12, envelope: env(0, 0.01, 0.2, 0.01), seed: 15 },
+            // the grey wave rolling (level 9): a low roar
+            rumble: { waveform: 'noise', frequency: 60, duration: 0.45, volume: 0.32, envelope: env(0.05, 0.1, 0.6, 0.25), seed: 17 },
             prism: { waveform: 'sine', frequency: 440, duration: 2.2, pitchSweep: { toFrequency: 880 }, vibrato: { rate: 5, depth: 12 }, volume: 0.45, envelope: env(0.05, 0.4, 0.6, 1.2), seed: 16 },
             // instruments (one note each; the sequencer changes the pitch)
             bass: { waveform: 'triangle', frequency: 110, duration: 0.5, volume: 0.5, envelope: env(0.005, 0.15, 0.5, 0.25), seed: 20 },

@@ -53,7 +53,7 @@ jak se to děje.
 | 6 | Úřad | bi vlajka | míchání: dvě barvy dohromady dají třetí | Razítka, třídicí pásy |
 | 7 | Polární záře | polární záře | barvy se vlní v rytmu | led, vítr |
 | 8 | Věž protikladů | nebinární vlajka (Josephova) | Odbarvovači šedí svět, Josepho ho barví zpět | kopání krabic |
-| 9 | Šedá vlna | odstíny lidí *(nebo viditelné světlo)* | všechno dohromady | honička: šedá vlna zezadu |
+| 9 | Šedá vlna | odstíny země (písek, med, okr, jíl, hlína, kůra) | všechno dohromady | honička: šedá vlna zezadu |
 | 10 | Třídírna | všechna zachráněná | souboj s Třídičem | Třídič |
 
 ### Hláška na konci levelu
@@ -71,7 +71,7 @@ Když Josepho dojde k praporu, objeví se krátká věta o tom, co se vrátilo -
 | 6 | BARVY SE ZASE MÍSÍ *(návrh)* |
 | 7 | NEBE ZASE TANČÍ *(návrh)* |
 | 8 | JSEM TADY *(návrh, ozvěna Josephovy věty)* |
-| 9 | *podle zvoleného spektra* |
+| 9 | VŠECHNY ODSTÍNY JSOU ZPĚT |
 | 10 | SVĚT JE ZASE CELÝ *(návrh)* |
 
 ## Dějství I - Barvy (levely 1-3)
@@ -198,9 +198,22 @@ Poslední cesta k Třídírně. Level začíná **plně barevný** a zezadu se v
 odbarvuje a bere mu pod nohama objem. Honička s posouvající se obrazovkou, ve které se sejdou všechny dosavadní
 mechaniky.
 
-**Spektrum:** odstíny lidské pleti, nejstarší a nejkrutější třídění. Ukázat je jako krajinu (písek, hlína, jíl,
-kůra, med), žádné karikatury lidí, jen plynulou škálu. Téma je citlivé; méně ožehavá alternativa je viditelné světlo
-od fialové po rudou. *(Rozhodnout před stavbou levelu.)*
+**Spektrum:** odstíny země - písek, med, okr, jíl, hlína a kůra - jako vrstvy skály kaňonu, jedna vedle druhé,
+žádná nad jinou. Kdo chce, pozná v nich odstíny lidské pleti, nejstarší a nejkrutější třídění. Nikde se to neříká a
+v levelu nejsou žádné postavy lidí, jen plynulá škála.
+
+**Jak se hraje.** Kaňon za soumraku, na začátku celý barevný. U druhé cedule se utrhne šedá vlna - Třídičův strach -
+a valí se za Josephem: co pohltí, zešedne a ztratí objem. Valí se skoro tak rychle, jako Josepho chodí; kdo se
+zastaví, toho dožene. Rozsvícená lucerna ji chvíli zadrží (když je Josepho ještě u ní). Čím je blíž, tím hlasitěji
+hučí a hudba ztrácí hlasy. Po řadě se vrátí, co hra naučila, nejvýš dvě věci naráz: barevné mosty nad propastmi,
+pouštní vítr v zádech, Škatulkáři (dupni a kopni krabici - zaklapne Škatulky v zemi), komín, ve kterém vlna stoupá
+zespodu a šedé římsy se barví Josephovým dosahem, a rokle, přes kterou nesou křídla. U praporu se vlna rozbije a barva
+se valí zpátky.
+
+```
+TŘÍDIČ:  TA VLNA... TO JE MŮJ STRACH. NECHCI TO. NEUMÍM TO ZASTAVIT.
+JOSEPHO: TAK UTÍKEJ SE MNOU.
+```
 
 ### 10. Třídírna - souboj
 

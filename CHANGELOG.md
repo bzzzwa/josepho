@@ -2,6 +2,43 @@
 
 All notable changes to Josepho are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.10.0 - 2026-12-05
+
+Level 9 "Seda vlna" (The grey wave).
+
+### Added
+
+- Level 9 "Seda vlna" (The grey wave), the last road to the Sorting house: a canyon at dusk, in full color, its rock in
+  layers of the shades of the earth - sand, honey, ochre, clay, loam and bark - side by side, none above another. At
+  the second sign the Sorter's fear breaks loose: a grey wave rolls after Josepho and swallows everything behind
+  them - what it swallows is drawn in grey and, by the rule of the world, loses its volume (earth and rock stay).
+  It rolls at nearly walking speed, so whoever stops is caught (and goes back to the last lantern); a lit lantern
+  holds it back for three seconds while Josepho is still near it. The closer it is, the louder it rumbles, the edge
+  of the screen shimmers grey when it is just behind, and the music loses its voices one by one. What the game taught
+  comes back, two things at a time: bridges of colored layers over pits (grey and gone behind Josepho), the desert
+  wind at Josepho's back (the sand shows each gust), the Sorter's clerks at last (stomp one, kick its box - it slams
+  the Skatulky in the ground shut), a chimney where the wave rises from below and grey paint ledges take their color
+  as Josepho comes near, and a gorge the wings carry Josepho over. At the flag the wave breaks and the color rolls
+  back. The Sorter speaks once, afraid ("TA VLNA... TO JE MUJ STRACH"). Three lost shades, one of them over the gorge.
+- The palette has 256 slots: the colors, and the same colors gone grey (`WAVE_GREY`) - anything drawn with the shift
+  shows in grey, whatever its colors.
+- A canyon background (far mesas and near walls in the level's layers), drifting sand, and a day that goes down
+  (`theme.dusk`) instead of coming up.
+- A kicked box that slides over a Skatulka in the ground slams it shut for good.
+- The level test walks a level with a wave and fails it if the wave ever comes closer than 2 seconds - or is that
+  close when Josepho comes back to any lantern.
+
+### Changed
+
+- Signs are read bottom to top in a level taller than wide (the Tower), left to right otherwise - not by `climb`.
+- The climbing bot glides across gorges in a level wider than tall, walks off narrow steps, does not walk off a drop
+  with a wall in the way, jumps over Skatulky and clerks, and lets go of jump for a frame after a glide.
+
+### Fixed
+
+- The level previews (`tools/out/levelN.png`) showed only the sky: they are drawn as whole frames again, the way the
+  engine (and its test double) puts a frame on the screen.
+
 ## 0.9.0 - 2026-12-05
 
 Level 8 "Vez protikladu" (The Tower of opposites).

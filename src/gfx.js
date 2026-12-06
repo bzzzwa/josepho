@@ -15,6 +15,8 @@ class Gfx {
     p0 = new Vector2i(0, 0);
     p1 = new Vector2i(0, 0);
     masks = FONT_MASKS;
+    /** Added to every color while it is set: WAVE_GREY draws in the greys of the grey wave (level 9). */
+    shift = 0;
 
     init() {
         const atlas = buildAtlas();
@@ -44,7 +46,7 @@ class Gfx {
             return;
         }
         this.pos.set(Math.round(x), Math.round(y));
-        BT.drawSprite(this.sheet, r, this.pos, offset);
+        BT.drawSprite(this.sheet, r, this.pos, offset + this.shift);
     }
 
     /** Draws a mask sprite ('#' pixels) in one palette color. */
@@ -60,7 +62,7 @@ class Gfx {
         }
         this.part.set(r.x + sx, r.y + sy, w, h);
         this.pos.set(Math.round(x), Math.round(y));
-        BT.drawSprite(this.sheet, this.part, this.pos, offset);
+        BT.drawSprite(this.sheet, this.part, this.pos, offset + this.shift);
     }
 
     /**

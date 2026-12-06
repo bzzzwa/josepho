@@ -84,8 +84,8 @@ export const WORLD = {
             x: 158,
             y: 66,
             region: 'road',
-            // placeholder: the spectrum of level 9 is still to be decided (see docs/pribeh.md)
-            flag: ['#f6ede4', '#e7c7a9', '#c69c72', '#9b6b43', '#6b4429', '#3b2219'],
+            // the shades of the earth: sand, honey, ochre, clay, loam, bark
+            flag: ['#f1dcbd', '#e0ac6a', '#c4823f', '#a05c34', '#74452a', '#4a2e20'],
         },
         {
             number: 10,

@@ -145,6 +145,36 @@ export function checkLevel(def, world) {
         }
     }
 
+    if (def.wave) {
+        // the grey wave: a start column, and a path of steps right (to a column) or up a shaft (rows, inside columns)
+        const w = def.wave;
+        if (!(w.start >= 0 && w.start < width)) {
+            errors.push(`wave: start must be a column of the map, not ${w.start}`);
+        }
+        let x = w.path?.[0]?.from ?? 0;
+        (w.path ?? []).forEach((step, i) => {
+            if (!(step.speed > 0)) {
+                errors.push(`wave.path[${i}]: needs a speed above 0 (pixels per frame)`);
+            }
+            if (step.right !== undefined) {
+                if (!(step.right > x && step.right <= width)) {
+                    errors.push(`wave.path[${i}]: 'right: ${step.right}' must go further right than ${x}, inside the map`);
+                }
+                x = step.right;
+            } else if (step.up !== undefined) {
+                const [a, b] = step.cols ?? [];
+                if (!(a >= 0 && b >= a && b < width) || !(step.from > step.up && step.up >= 0 && step.from <= map.length)) {
+                    errors.push(`wave.path[${i}]: 'up' needs from > up (rows) and cols [a, b] inside the map`);
+                }
+            } else {
+                errors.push(`wave.path[${i}]: needs 'right' or 'up'`);
+            }
+        });
+        if (!w.path?.length) {
+            errors.push('wave: needs a path');
+        }
+    }
+
     (def.signs ?? []).forEach((t, i) => textProblems(t, `sign ${i}`, errors, warnings));
     for (const [i, t] of Object.entries(def.touchSigns ?? {})) {
         textProblems(t, `touch sign ${i}`, errors, warnings);

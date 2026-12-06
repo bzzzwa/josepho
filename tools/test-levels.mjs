@@ -9,6 +9,7 @@
 //   2. jump check     - places where nothing to the right is in safe jump reach (warnings, not errors)
 //   3. preview        - tools/out/levelN.png: the whole level at its start (top) and with every color on
 //   4. bot            - an automatic player tries to finish the level, then the game must return to the map
+//                       (with the grey wave: at a walk, and it must never come closer than WAVE_RESERVE seconds)
 // Before all that, a smoke test walks through title -> story -> map -> level -> pause -> map, and checks that a
 // level left half-way continues from its last lantern after the page is reloaded.
 // Exit code 1 when something is broken, so it can run in CI too.
@@ -19,13 +20,16 @@ import { LEVELS } from '../src/levels/index.js';
 import { WORLD } from '../src/levels/worldmap.js';
 import { runBot } from './lib/bot.mjs';
 import { checkClimb, checkJumps, checkLevel } from './lib/checks.mjs';
-import { BT, createGame, fakeStorage, screenRgb, screenshot, seedRandom, stats, step, steps } from './lib/harness.mjs';
+import { BT, createGame, drawFrame, fakeStorage, screenRgb, screenshot, seedRandom, stats, step, steps } from './lib/harness.mjs';
 import { writePng } from './lib/png.mjs';
 
 const OUT = fileURLToPath(new URL('./out/', import.meta.url));
 const args = process.argv.slice(2);
 const fast = args.includes('--fast');
 const only = args.filter((a) => /^\d+$/.test(a)).map(Number);
+
+// the least time (seconds) the grey wave of level 9 may ever have left to reach a walking Josepho
+const WAVE_RESERVE = 2;
 
 const red = (s) => `\x1b[31m${s}\x1b[0m`;
 const yellow = (s) => `\x1b[33m${s}\x1b[0m`;
@@ -121,7 +125,8 @@ function preview(def) {
         for (let cam = 0; cam < pw; cam += 192) {
             game.camX = Math.min(cam, pw - 192);
             game.camY = game.level.ph - 108;
-            game.renderWorld(true);
+            // (a whole frame: the engine, and its test double, put what was drawn on the screen at its end)
+            drawFrame(() => game.renderWorld(true));
             const shot = screenRgb();
             for (let y = 0; y < 108; y++) {
                 for (let x = 0; x < 192; x++) {
@@ -178,6 +183,20 @@ for (const def of LEVELS) {
         console.log(red(`  preview crashed: ${e.stack}`));
         continue;
     }
+    if (def.wave) {
+        // after a death, the wave starts again behind the lantern - never so close that it catches Josepho at once
+        game.startLevel(def.number);
+        for (const l of game.lanterns) {
+            game.checkpoint = { tx: l.tx, ty: l.ty };
+            l.lit = true;
+            game.respawn();
+            const t = game.wave.framesTo(game.player) / 60;
+            if (!(t >= WAVE_RESERVE)) {
+                failed = true;
+                console.log(red(`  wave:    coming back to the lantern at column ${l.tx}, the wave is only ${t.toFixed(1)} s behind`));
+            }
+        }
+    }
     if (fast) {
         continue;
     }
@@ -188,6 +207,17 @@ for (const def of LEVELS) {
         const deaths = result.deaths.map((d) => `${d.cause}@${d.tile}`).join(', ') || 'none';
         if (result.cleared) {
             console.log(green(`  bot:     finished in ${secs} s, deaths: ${deaths}`));
+            if (def.wave) {
+                // the grey wave must be outrunnable at a walk: the bot walks, and never has it close behind
+                const ahead = result.reserve / 60;
+                const line = `  wave:    at a walk the wave was never less than ${ahead.toFixed(1)} s behind`;
+                if (ahead < WAVE_RESERVE) {
+                    failed = true;
+                    console.log(red(`${line} (needs ${WAVE_RESERVE} s)`));
+                } else {
+                    console.log(green(line));
+                }
+            }
             steps(game, 70);
             step(game, ['Space']); // clear screen -> map
             steps(game, 5);
