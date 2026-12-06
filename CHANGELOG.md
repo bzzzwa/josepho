@@ -2,7 +2,9 @@
 
 All notable changes to Josepho are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.10.0 - 2026-12-05
+
+Level 9 "Seda vlna" (The grey wave).
 
 ### Added
 
